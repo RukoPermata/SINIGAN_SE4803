@@ -46,6 +46,9 @@ class Booking {
     this.predictedLayout,
     this.cvConfidence,
     this.createdAt,
+    this.userId,
+    this.inspectionStatus = 'pending',
+    this.inspectionNotes,
   });
 
   /// Identitas unik peminjaman (misal: 'book-001')
@@ -99,6 +102,15 @@ class Booking {
   /// Waktu pengajuan dibuat
   final DateTime? createdAt;
 
+  /// ID pengguna pemohon dari backend
+  final String? userId;
+
+  /// Status inspeksi kondisi ruangan ('pending', 'verified', 'flagged')
+  final String inspectionStatus;
+
+  /// Catatan inspeksi admin
+  final String? inspectionNotes;
+
   /// Helper untuk membuat salinan baru objek Booking dengan field yang diperbarui
   Booking copyWith({
     String? id,
@@ -118,6 +130,9 @@ class Booking {
     String? predictedLayout,
     double? cvConfidence,
     DateTime? createdAt,
+    String? userId,
+    String? inspectionStatus,
+    String? inspectionNotes,
   }) {
     return Booking(
       id: id ?? this.id,
@@ -137,6 +152,9 @@ class Booking {
       predictedLayout: predictedLayout ?? this.predictedLayout,
       cvConfidence: cvConfidence ?? this.cvConfidence,
       createdAt: createdAt ?? this.createdAt,
+      userId: userId ?? this.userId,
+      inspectionStatus: inspectionStatus ?? this.inspectionStatus,
+      inspectionNotes: inspectionNotes ?? this.inspectionNotes,
     );
   }
 
@@ -160,6 +178,9 @@ class Booking {
       'predictedLayout': predictedLayout,
       'cvConfidence': cvConfidence,
       'createdAt': createdAt?.toIso8601String(),
+      'userId': userId,
+      'inspectionStatus': inspectionStatus,
+      'inspectionNotes': inspectionNotes,
     };
   }
 
@@ -185,6 +206,9 @@ class Booking {
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)
           : null,
+      userId: json['userId'] as String?,
+      inspectionStatus: json['inspectionStatus'] as String? ?? 'pending',
+      inspectionNotes: json['inspectionNotes'] as String?,
     );
   }
 }
