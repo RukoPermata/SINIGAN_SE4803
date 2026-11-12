@@ -12,6 +12,8 @@ class Room {
     this.targetLayout = 'Standard',
     this.description = '',
     this.locationNotes = '',
+    this.latitude,
+    this.longitude,
   });
 
   /// Identitas unik ruangan (misal: 'room-tult-0701')
@@ -47,6 +49,12 @@ class Room {
   /// Catatan posisi lokasi (misal: 'Sayap Utara, dekat lift barat')
   final String locationNotes;
 
+  /// Koordinat lintang lokasi ruangan untuk Google Maps
+  final double? latitude;
+
+  /// Koordinat bujur lokasi ruangan untuk Google Maps
+  final double? longitude;
+
   /// Method copyWith untuk memudahkan modifikasi status atau properti secara bersih
   Room copyWith({
     String? id,
@@ -60,6 +68,8 @@ class Room {
     String? targetLayout,
     String? description,
     String? locationNotes,
+    double? latitude,
+    double? longitude,
   }) {
     return Room(
       id: id ?? this.id,
@@ -73,6 +83,8 @@ class Room {
       targetLayout: targetLayout ?? this.targetLayout,
       description: description ?? this.description,
       locationNotes: locationNotes ?? this.locationNotes,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
     );
   }
 
@@ -90,6 +102,8 @@ class Room {
       'targetLayout': targetLayout,
       'description': description,
       'locationNotes': locationNotes,
+      'latitude': latitude,
+      'longitude': longitude,
     };
   }
 
@@ -109,6 +123,8 @@ class Room {
       targetLayout: json['targetLayout'] as String? ?? 'Standard',
       description: json['description'] as String? ?? '',
       locationNotes: json['locationNotes'] as String? ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
     );
   }
 }
