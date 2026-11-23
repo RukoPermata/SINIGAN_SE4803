@@ -1,0 +1,184 @@
+import 'dart:convert';
+
+import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/user_profile.dart';
+import 'api_client.dart';
+import 'mock_data_store.dart';
+
+class AuthStore extends GetxController {
+  AuthStore._internal() {
+    ApiClient.instance.onTokensRefreshed = (access, refresh) async {
+      accessToken = access;
+      refreshToken = refresh;
+      await _persistTokens();
+    };
+  }
+
+  static AuthStore? _instance;
+
+  static AuthStore get instance {
+    if (Get.isRegistered<AuthStore>()) {
+      return Get.find<AuthStore>();
+    }
+    final controller = _instance ??= AuthStore._internal();
+    Get.put<AuthStore>(controller, permanent: true);
+    return controller;
+  }
+
+  static const String _kAccessToken = 'sg_access_token';
+  static const String _kRefreshToken = 'sg_refresh_token';
+  static const String _kUserProfile = 'sg_user_profile';
+
+  UserProfile? currentUser;
+  String? accessToken;
+  String? refreshToken;
+  bool isLoading = false;
+
+  bool get isLoggedIn => currentUser != null;
+  bool get isAuthenticatedWithServer =>
+      accessToken != null && accessToken!.isNotEmpty;
+  bool get isAdmin => currentUser?.isAdmin ?? false;
+
+  String get displayName => currentUser?.name ?? '';
+  String get displayIdentity => currentUser?.identityNumber ?? '';
+  String get displayEmail => currentUser?.email ?? '';
+
+  Future<void> loadSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      accessToken = prefs.getString(_kAccessToken);
+      refreshToken = prefs.getString(_kRefreshToken);
+      final rawUser = prefs.getString(_kUserProfile);
+      if (rawUser != null && rawUser.isNotEmpty) {
+        currentUser = UserProfile.fromJson(
+          jsonDecode(rawUser) as Map<String, dynamic>,
+        );
+      }
+
+      if (isAuthenticatedWithServer) {
+        ApiClient.instance.setTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+        );
+        // Refresh profile in background; ignore if offline
+        refreshProfile().catchError((_) {});
+      }
+      update();
+    } catch (_) {
+      // SharedPreferences unavailable in widget tests
+    }
+  }
+
+  Future<UserProfile> login(String identity, String password) async {
+    isLoading = true;
+    update();
+    try {
+      final data = await ApiClient.instance.login(identity, password);
+      await _applyAuthResponse(data);
+      await MockDataStore.instance.syncFromServer();
+      await refreshProfile().catchError((_) {});
+      return currentUser!;
+    } finally {
+      isLoading = false;
+      update();
+    }
+  }
+
+  Future<UserProfile> register({
+    required String name,
+    required String identityNumber,
+    required String email,
+    required String password,
+    required String role,
+  }) async {
+    isLoading = true;
+    update();
+    try {
+      final data = await ApiClient.instance.register(
+        name: name,
+        identityNumber: identityNumber,
+        email: email,
+        password: password,
+        role: role,
+      );
+      await _applyAuthResponse(data);
+      await MockDataStore.instance.syncFromServer();
+      return currentUser!;
+    } finally {
+      isLoading = false;
+      update();
+    }
+  }
+
+  Future<void> refreshProfile() async {
+    if (!isAuthenticatedWithServer) return;
+    final profile = await ApiClient.instance.getMe();
+    currentUser = profile;
+    await _persistUser();
+    update();
+  }
+
+  Future<void> updateNotificationsEnabled(bool enabled) async {
+    if (currentUser == null) return;
+    currentUser = currentUser!.copyWith(notificationsEnabled: enabled);
+    await _persistUser();
+    update();
+    if (isAuthenticatedWithServer) {
+      try {
+        await ApiClient.instance.updatePreferences(enabled);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> logout() async {
+    if (isAuthenticatedWithServer) {
+      await ApiClient.instance.logout(refreshToken);
+    }
+    ApiClient.instance.clearTokens();
+    currentUser = null;
+    accessToken = null;
+    refreshToken = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kAccessToken);
+      await prefs.remove(_kRefreshToken);
+      await prefs.remove(_kUserProfile);
+    } catch (_) {}
+    await MockDataStore.instance.clear();
+    update();
+  }
+
+  Future<void> _applyAuthResponse(Map<String, dynamic> data) async {
+    accessToken = data['accessToken'] as String?;
+    refreshToken = data['refreshToken'] as String?;
+    currentUser = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+    ApiClient.instance.setTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+    await _persistTokens();
+    await _persistUser();
+  }
+
+  Future<void> _persistTokens() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (accessToken != null) {
+        await prefs.setString(_kAccessToken, accessToken!);
+      }
+      if (refreshToken != null) {
+        await prefs.setString(_kRefreshToken, refreshToken!);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistUser() async {
+    if (currentUser == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kUserProfile, jsonEncode(currentUser!.toJson()));
+    } catch (_) {}
+  }
+}
