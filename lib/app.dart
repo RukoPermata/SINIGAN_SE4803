@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'data/auth_store.dart';
 import 'data/mock_data_store.dart';
 import 'features/admin/screens/admin_dashboard_screen.dart';
 import 'features/auth/screens/login_screen.dart';
@@ -14,6 +15,7 @@ import 'features/student/screens/student_home_screen.dart';
 class InitialBinding extends Bindings {
   @override
   void dependencies() {
+    Get.put<AuthStore>(AuthStore.instance, permanent: true);
     Get.put<MockDataStore>(MockDataStore.instance, permanent: true);
   }
 }
@@ -23,11 +25,17 @@ class SiniGanApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final initialRoute = AuthStore.instance.isLoggedIn
+        ? (AuthStore.instance.isAdmin
+            ? AppRoutes.adminDashboard
+            : AppRoutes.studentHome)
+        : AppRoutes.login;
+
     return GetMaterialApp(
       title: 'SINI-GAN',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      initialRoute: AppRoutes.login,
+      initialRoute: initialRoute,
       initialBinding: InitialBinding(),
       getPages: [
         GetPage(
