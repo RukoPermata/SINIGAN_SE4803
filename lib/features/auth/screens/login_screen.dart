@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_logo.dart';
+import '../../../data/auth_store.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,6 +21,33 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
+
+  Future<void> _submitLogin() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final user = await AuthStore.instance.login(
+        _identityController.text.trim(),
+        _passwordController.text,
+      );
+      if (!mounted) return;
+      Get.offNamed(
+        user.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome,
+      );
+    } catch (error) {
+      Get.snackbar(
+        'Login Failed',
+        error.toString(),
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -119,60 +147,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     const SizedBox(height: 24),
                     ElevatedButton(
-                      onPressed: () {
-                        if (!_formKey.currentState!.validate()) return;
-
-                        Get.offNamed(AppRoutes.studentHome);
-                      },
-                      child: const Text('Masuk'),
-                    ),
-
-                    const SizedBox(height: 24),
-                    const Row(
-                      children: [
-                        Expanded(child: Divider()),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            'ATAU COBA DEMO',
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Divider()),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    OutlinedButton.icon(
-                      onPressed: () => Get.offNamed(AppRoutes.studentHome),
-                      icon: const Icon(Icons.school_outlined),
-                      label: const Text('Masuk sebagai Mahasiswa'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        minimumSize: const Size.fromHeight(48),
-                        side: const BorderSide(color: AppColors.lavender),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => Get.offNamed(AppRoutes.adminDashboard),
-                      icon: const Icon(Icons.admin_panel_settings_outlined),
-                      label: const Text('Masuk sebagai Admin'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textPrimary,
-                        minimumSize: const Size.fromHeight(48),
-                        side: const BorderSide(color: AppColors.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
+                      onPressed: _isSubmitting ? null : _submitLogin,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Masuk'),
                     ),
 
                     const SizedBox(height: 28),

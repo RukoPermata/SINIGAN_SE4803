@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_logo.dart';
+import '../../../data/auth_store.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -25,6 +26,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   String _selectedRole = 'Mahasiswa';
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -36,37 +38,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
 
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          icon: const Icon(
-            Icons.check_circle_outline,
-            color: AppColors.success,
-            size: 48,
-          ),
-          title: const Text('Registrasi Berhasil'),
-          content: Text(
-            'Formulir demo untuk ${_nameController.text.trim()} '
-            'berhasil divalidasi.\n\n'
-            'Akun belum disimpan karena backend belum terhubung.',
-            textAlign: TextAlign.center,
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Get.back(),
-              child: const Text('Kembali ke Login'),
-            ),
-          ],
-        );
-      },
-    );
+    setState(() => _isSubmitting = true);
+    try {
+      final role = _selectedRole == 'Admin' ? 'admin' : 'student';
+      final user = await AuthStore.instance.register(
+        name: _nameController.text.trim(),
+        identityNumber: _identityController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        role: role,
+      );
 
-    if (!mounted) return;
-
-    Get.offAllNamed(AppRoutes.login);
+      if (!mounted) return;
+      Get.offAllNamed(
+        user.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome,
+      );
+    } catch (error) {
+      Get.snackbar(
+        'Registrasi Gagal',
+        error.toString(),
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -241,8 +241,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     const SizedBox(height: 28),
                     ElevatedButton(
-                      onPressed: _register,
-                      child: const Text('Daftar Akun'),
+                      onPressed: _isSubmitting ? null : _register,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Daftar Akun'),
                     ),
 
                     const SizedBox(height: 20),
