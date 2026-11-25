@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/auth_store.dart';
 import '../../shared/widgets/profile_widgets.dart';
 import 'room_management_screen.dart';
 
@@ -32,86 +32,100 @@ class AdminProfileScreen extends StatelessWidget {
     );
 
     if (shouldLogout == true) {
+      await AuthStore.instance.logout();
       Get.offAllNamed(AppRoutes.login);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'My Profile',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Manage your account and preferences.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 28),
-              const ProfileIdentityCard(
-                avatar: Text(
-                  'AD',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
+    return GetBuilder<AuthStore>(
+      init: AuthStore.instance,
+      builder: (auth) {
+        final user = auth.currentUser;
+        final name = user?.name ?? '';
+        final adminId = user?.identityNumber ?? '';
+        final unit = user?.unit ?? '-';
+        final initials = user?.initials ?? 'AD';
+
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'My Profile',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                name: AppConstants.currentAdminName,
-                subtitle: 'Room Manager • SINI-GAN',
-                infoRows: [
-                  ProfileInfoRow(
-                    icon: Icons.badge_outlined,
-                    label: 'Admin ID',
-                    value: AppConstants.currentAdminId,
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Manage your account and preferences.',
+                    style:
+                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
-                  ProfileInfoRow(
-                    icon: Icons.apartment_outlined,
-                    label: 'Unit',
-                    value: 'Facilities & Infrastructure Bureau',
+                  const SizedBox(height: 28),
+                  ProfileIdentityCard(
+                    avatar: Text(
+                      initials,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    name: name,
+                    subtitle: 'Room Manager • SINI-GAN',
+                    infoRows: [
+                      ProfileInfoRow(
+                        icon: Icons.badge_outlined,
+                        label: 'Admin ID',
+                        value: adminId,
+                      ),
+                      ProfileInfoRow(
+                        icon: Icons.apartment_outlined,
+                        label: 'Unit',
+                        value: unit,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  const ProfileSectionTitle('Management'),
+                  const SizedBox(height: 12),
+                  ProfileMenuTile(
+                    icon: Icons.meeting_room_outlined,
+                    title: 'Room Management',
+                    subtitle: 'Manage the room master data & availability',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RoomManagementScreen(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  const ProfileSectionTitle('Account'),
+                  const SizedBox(height: 12),
+                  ProfileLogoutTile(onTap: () => _logout(context)),
+                  const SizedBox(height: 20),
+                  const Center(
+                    child: Text(
+                      'SINI-GAN • Campus Room Booking',
+                      style: TextStyle(
+                          color: AppColors.textSecondary, fontSize: 11),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 28),
-              const ProfileSectionTitle('Management'),
-              const SizedBox(height: 12),
-              ProfileMenuTile(
-                icon: Icons.meeting_room_outlined,
-                title: 'Room Management',
-                subtitle: 'Manage the room master data & availability',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const RoomManagementScreen(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              const ProfileSectionTitle('Account'),
-              const SizedBox(height: 12),
-              ProfileLogoutTile(onTap: () => _logout(context)),
-              const SizedBox(height: 20),
-              const Center(
-                child: Text(
-                  'SINI-GAN • Campus Room Booking',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
