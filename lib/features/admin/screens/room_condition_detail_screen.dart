@@ -22,6 +22,12 @@ class RoomConditionDetailScreen extends StatelessWidget {
         ? 'Room condition for ${booking.roomName} verified.'
         : 'A layout mismatch report for ${booking.roomName} has been recorded.';
 
+    MockDataStore.instance.inspectBooking(
+      booking.id,
+      isApproved ? 'verified' : 'flagged',
+      notes: message,
+    );
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -29,7 +35,6 @@ class RoomConditionDetailScreen extends StatelessWidget {
         duration: const Duration(seconds: 2),
       ),
     );
-    MockDataStore.instance.update();
     Navigator.pop(context, true);
   }
 
