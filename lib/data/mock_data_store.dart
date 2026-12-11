@@ -3,14 +3,13 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/app_notification.dart';
 import '../models/blackout_period.dart';
 import '../models/booking.dart';
 import '../models/regular_schedule.dart';
 import '../models/room.dart';
-import 'mock_blackouts.dart';
-import 'mock_bookings.dart';
-import 'mock_rooms.dart';
-import 'mock_schedules.dart';
+import 'api_client.dart';
+import 'auth_store.dart';
 
 /// Single source of truth aplikasi SINI-GAN.
 /// Menyimpan seluruh data (ruangan, peminjaman, jadwal kuliah, dan blackout) di memori
@@ -19,10 +18,10 @@ import 'mock_schedules.dart';
 /// seluruh layar aplikasi yang mendengarkan instance ini.
 class MockDataStore extends GetxController {
   MockDataStore._internal() {
-    _rooms = List.from(mockRooms);
-    _bookings = List.from(mockBookings);
-    _regularSchedules = List.from(mockRegularSchedules);
-    _blackoutPeriods = List.from(mockBlackoutPeriods);
+    _rooms = [];
+    _bookings = [];
+    _regularSchedules = [];
+    _blackoutPeriods = [];
   }
 
   static MockDataStore? _instance;
@@ -39,56 +38,55 @@ class MockDataStore extends GetxController {
   }
 
   // Kunci penyimpanan lokal
-  static const String _kSeedVersion = 'sg_seed_version';
   static const String _kRooms = 'sg_rooms';
   static const String _kBookings = 'sg_bookings';
   static const String _kSchedules = 'sg_schedules';
   static const String _kBlackouts = 'sg_blackouts';
 
-  /// Versi skema data tiruan. Naikkan nilai ini untuk memaksa seed ulang data lokal.
-  static const int _seedVersion = 2;
-
   late List<Room> _rooms;
   late List<Booking> _bookings;
   late List<RegularSchedule> _regularSchedules;
   late List<BlackoutPeriod> _blackoutPeriods;
+  List<AppNotification> _notifications = [];
+  int _unreadNotificationCount = 0;
+  bool isSyncing = false;
 
   // ==========================================
   // PERSISTENCE
   // ==========================================
 
-  /// Memuat data dari penyimpanan lokal. Bila belum pernah di-seed (atau versi
-  /// skema berubah), data tiruan awal akan dimuat lalu disimpan.
+  /// Memuat data cache dari penyimpanan lokal.
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final storedVersion = prefs.getInt(_kSeedVersion);
 
-    if (storedVersion != _seedVersion) {
-      await _seed(prefs);
-      return;
-    }
-
-    _rooms = _decodeList(prefs.getString(_kRooms), Room.fromJson) ??
-        List.from(mockRooms);
-    _bookings = _decodeList(prefs.getString(_kBookings), Booking.fromJson) ??
-        List.from(mockBookings);
+    _rooms = _decodeList(prefs.getString(_kRooms), Room.fromJson) ?? [];
+    _bookings =
+        _decodeList(prefs.getString(_kBookings), Booking.fromJson) ?? [];
     _regularSchedules =
         _decodeList(prefs.getString(_kSchedules), RegularSchedule.fromJson) ??
-            List.from(mockRegularSchedules);
+            [];
     _blackoutPeriods =
         _decodeList(prefs.getString(_kBlackouts), BlackoutPeriod.fromJson) ??
-            List.from(mockBlackoutPeriods);
+            [];
 
     update();
   }
 
-  Future<void> _seed(SharedPreferences prefs) async {
-    _rooms = List.from(mockRooms);
-    _bookings = List.from(mockBookings);
-    _regularSchedules = List.from(mockRegularSchedules);
-    _blackoutPeriods = List.from(mockBlackoutPeriods);
-    await _persist(prefs);
-    await prefs.setInt(_kSeedVersion, _seedVersion);
+  /// Menghapus seluruh data cache lokal (dipanggil saat logout).
+  Future<void> clear() async {
+    _rooms = [];
+    _bookings = [];
+    _regularSchedules = [];
+    _blackoutPeriods = [];
+    _notifications = [];
+    _unreadNotificationCount = 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kRooms);
+      await prefs.remove(_kBookings);
+      await prefs.remove(_kSchedules);
+      await prefs.remove(_kBlackouts);
+    } catch (_) {}
     update();
   }
 
@@ -155,6 +153,44 @@ class MockDataStore extends GetxController {
   List<BlackoutPeriod> get blackoutPeriods =>
       List.unmodifiable(_blackoutPeriods);
 
+  /// Daftar notifikasi pengguna
+  List<AppNotification> get notifications => List.unmodifiable(_notifications);
+
+  /// Jumlah notifikasi yang belum dibaca
+  int get unreadNotificationCount => _unreadNotificationCount;
+
+  /// Sinkronisasi seluruh data dari backend API jika sudah login ke server.
+  Future<void> syncFromServer() async {
+    if (!AuthStore.instance.isAuthenticatedWithServer) return;
+    isSyncing = true;
+    update();
+    try {
+      final results = await Future.wait([
+        ApiClient.instance.getRooms(),
+        ApiClient.instance.getSchedules(),
+        ApiClient.instance.getBlackouts(),
+        ApiClient.instance.getBookings(),
+        ApiClient.instance.getNotifications(),
+      ]);
+
+      _rooms = results[0] as List<Room>;
+      _regularSchedules = results[1] as List<RegularSchedule>;
+      _blackoutPeriods = results[2] as List<BlackoutPeriod>;
+      _bookings = results[3] as List<Booking>;
+      final notifRes =
+          results[4] as ({List<AppNotification> items, int unreadCount});
+      _notifications = notifRes.items;
+      _unreadNotificationCount = notifRes.unreadCount;
+
+      await _persist();
+    } catch (_) {
+      // Keep cached/local data if network fails
+    } finally {
+      isSyncing = false;
+      update();
+    }
+  }
+
   /// Jumlah permohonan peminjaman yang masih menunggu persetujuan
   int get pendingCount =>
       _bookings.where((b) => b.status == BookingStatus.pending).length;
@@ -195,6 +231,16 @@ class MockDataStore extends GetxController {
     _rooms.add(room);
     update();
     _save();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.createRoom(room).then((created) {
+        final idx = _rooms.indexWhere((r) => r.id == room.id);
+        if (idx != -1) {
+          _rooms[idx] = created;
+          update();
+          _save();
+        }
+      }).catchError((_) {});
+    }
   }
 
   /// Memperbarui informasi data ruangan yang sudah ada
@@ -204,6 +250,9 @@ class MockDataStore extends GetxController {
       _rooms[index] = room;
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance.updateRoom(room).catchError((_) => room);
+      }
     }
   }
 
@@ -215,6 +264,9 @@ class MockDataStore extends GetxController {
       _rooms[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance.toggleRoomStatus(roomId).catchError((_) => current);
+      }
     }
   }
 
@@ -223,6 +275,9 @@ class MockDataStore extends GetxController {
     _rooms.removeWhere((r) => r.id == roomId);
     update();
     _save();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.deleteRoom(roomId).catchError((_) {});
+    }
   }
 
   // ==========================================
@@ -239,6 +294,16 @@ class MockDataStore extends GetxController {
     _regularSchedules.add(schedule);
     update();
     _save();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.createSchedule(schedule).then((created) {
+        final idx = _regularSchedules.indexWhere((s) => s.id == schedule.id);
+        if (idx != -1) {
+          _regularSchedules[idx] = created;
+          update();
+          _save();
+        }
+      }).catchError((_) {});
+    }
   }
 
   /// Memperbarui jadwal kuliah reguler yang sudah ada
@@ -248,6 +313,9 @@ class MockDataStore extends GetxController {
       _regularSchedules[index] = schedule;
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance.updateSchedule(schedule).catchError((_) => schedule);
+      }
     }
   }
 
@@ -256,6 +324,9 @@ class MockDataStore extends GetxController {
     _regularSchedules.removeWhere((s) => s.id == scheduleId);
     update();
     _save();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.deleteSchedule(scheduleId).catchError((_) {});
+    }
   }
 
   /// Mengubah status aktif/nonaktif jadwal perkuliahan reguler
@@ -266,6 +337,11 @@ class MockDataStore extends GetxController {
       _regularSchedules[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance
+            .toggleScheduleStatus(scheduleId)
+            .catchError((_) => current);
+      }
     }
   }
 
@@ -286,6 +362,16 @@ class MockDataStore extends GetxController {
     _blackoutPeriods.add(period);
     update();
     _save();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.createBlackout(period).then((created) {
+        final idx = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
+        if (idx != -1) {
+          _blackoutPeriods[idx] = created;
+          update();
+          _save();
+        }
+      }).catchError((_) {});
+    }
   }
 
   /// Memperbarui periode blackout yang sudah ada
@@ -295,6 +381,9 @@ class MockDataStore extends GetxController {
       _blackoutPeriods[index] = period;
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance.updateBlackout(period).catchError((_) => period);
+      }
     }
   }
 
@@ -303,6 +392,9 @@ class MockDataStore extends GetxController {
     _blackoutPeriods.removeWhere((bo) => bo.id == periodId);
     update();
     _save();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.deleteBlackout(periodId).catchError((_) {});
+    }
   }
 
   /// Mengubah status aktif/nonaktif periode blackout
@@ -313,6 +405,11 @@ class MockDataStore extends GetxController {
       _blackoutPeriods[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance
+            .toggleBlackoutStatus(periodId)
+            .catchError((_) => current);
+      }
     }
   }
 
@@ -385,16 +482,61 @@ class MockDataStore extends GetxController {
     _save();
   }
 
+  /// Mengajukan permohonan peminjaman ke backend (atau lokal jika offline).
+  Future<Booking> submitBooking({
+    required Room room,
+    required DateTime date,
+    required String startTime,
+    required String endTime,
+    required String purpose,
+  }) async {
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      final created = await ApiClient.instance.createBooking(
+        roomId: room.id,
+        date: date,
+        startTime: startTime,
+        endTime: endTime,
+        purpose: purpose,
+      );
+      _bookings.insert(0, created);
+      update();
+      _save();
+      AuthStore.instance.refreshProfile().catchError((_) {});
+      return created;
+    }
+
+    final localBooking = Booking(
+      id: 'book-${DateTime.now().millisecondsSinceEpoch}',
+      roomId: room.id,
+      roomName: room.name,
+      building: room.building,
+      userName: AuthStore.instance.currentUser?.name ?? '',
+      userNim: AuthStore.instance.currentUser?.identityNumber ?? '',
+      date: date,
+      startTime: startTime,
+      endTime: endTime,
+      purpose: purpose,
+      status: BookingStatus.pending,
+      createdAt: DateTime.now(),
+    );
+    addBooking(localBooking);
+    return localBooking;
+  }
+
   /// Menyetujui permohonan peminjaman (dipanggil saat admin approve)
   void approveBooking(String bookingId) {
     final index = _bookings.indexWhere((b) => b.id == bookingId);
     if (index != -1) {
-      _bookings[index] = _bookings[index].copyWith(
+      final current = _bookings[index];
+      _bookings[index] = current.copyWith(
         status: BookingStatus.approved,
         rejectionReason: null,
       );
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance.approveBooking(bookingId).catchError((_) => current);
+      }
     }
   }
 
@@ -402,13 +544,73 @@ class MockDataStore extends GetxController {
   void rejectBooking(String bookingId, String reason) {
     final index = _bookings.indexWhere((b) => b.id == bookingId);
     if (index != -1) {
-      _bookings[index] = _bookings[index].copyWith(
+      final current = _bookings[index];
+      final cleanReason =
+          reason.trim().isEmpty ? 'Tidak memenuhi ketentuan' : reason.trim();
+      _bookings[index] = current.copyWith(
         status: BookingStatus.rejected,
-        rejectionReason:
-            reason.trim().isEmpty ? 'Tidak memenuhi ketentuan' : reason.trim(),
+        rejectionReason: cleanReason,
       );
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer) {
+        ApiClient.instance
+            .rejectBooking(bookingId, cleanReason)
+            .catchError((_) => current);
+      }
+    }
+  }
+
+  /// Menyimpan hasil inspeksi kondisi ruangan oleh admin
+  Future<void> inspectBooking(
+    String bookingId,
+    String inspectionStatus, {
+    String? notes,
+  }) async {
+    final index = _bookings.indexWhere((b) => b.id == bookingId);
+    if (index != -1) {
+      _bookings[index] = _bookings[index].copyWith(
+        inspectionStatus: inspectionStatus,
+        inspectionNotes: notes,
+      );
+      update();
+      _save();
+    }
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      try {
+        final updated = await ApiClient.instance.inspectBooking(
+          bookingId,
+          inspectionStatus: inspectionStatus,
+          inspectionNotes: notes,
+        );
+        if (index != -1) {
+          _bookings[index] = updated;
+          update();
+          _save();
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    final idx = _notifications.indexWhere((n) => n.id == id);
+    if (idx != -1 && !_notifications[idx].isRead) {
+      _notifications[idx] = _notifications[idx].copyWith(isRead: true);
+      if (_unreadNotificationCount > 0) _unreadNotificationCount--;
+      update();
+    }
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.markNotificationRead(id).catchError((_) {});
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    _notifications =
+        _notifications.map((n) => n.copyWith(isRead: true)).toList();
+    _unreadNotificationCount = 0;
+    update();
+    if (AuthStore.instance.isAuthenticatedWithServer) {
+      ApiClient.instance.markAllNotificationsRead().catchError((_) {});
     }
   }
 
