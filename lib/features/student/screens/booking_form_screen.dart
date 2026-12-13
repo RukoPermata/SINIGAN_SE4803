@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../data/mock_data_store.dart';
-import '../../../models/booking.dart';
 import '../../../models/room.dart';
 import 'booking_history_screen.dart';
 
@@ -37,6 +35,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   late DateTime _date;
   late String _startTime;
   late String _endTime;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -88,8 +87,8 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     }
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
 
     final startMin = _toMinutes(_startTime);
     final endMin = _toMinutes(_endTime);
@@ -108,33 +107,32 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       return;
     }
 
-    final booking = Booking(
-      id: 'book-${DateTime.now().millisecondsSinceEpoch}',
-      roomId: widget.room.id,
-      roomName: widget.room.name,
-      building: widget.room.building,
-      userName: AppConstants.currentStudentName,
-      userNim: AppConstants.currentStudentNim,
-      date: _date,
-      startTime: _startTime,
-      endTime: _endTime,
-      purpose: _purposeController.text.trim(),
-      status: BookingStatus.pending,
-      createdAt: DateTime.now(),
-    );
+    setState(() => _isSubmitting = true);
+    try {
+      await MockDataStore.instance.submitBooking(
+        room: widget.room,
+        date: _date,
+        startTime: _startTime,
+        endTime: _endTime,
+        purpose: _purposeController.text.trim(),
+      );
 
-    MockDataStore.instance.addBooking(booking);
+      if (!mounted) return;
+      Get.snackbar(
+        'Request Submitted',
+        'Your request for ${widget.room.name} is awaiting admin approval.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.success,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+      );
 
-    Get.snackbar(
-      'Request Submitted',
-      'Your request for ${widget.room.name} is awaiting admin approval.',
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: AppColors.success,
-      colorText: Colors.white,
-      margin: const EdgeInsets.all(16),
-    );
-
-    Get.off(() => const BookingHistoryScreen());
+      Get.off(() => const BookingHistoryScreen());
+    } catch (error) {
+      _showError(error.toString());
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   void _showError(String message) {
@@ -223,9 +221,18 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             _buildInfoNote(),
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: _submit,
-              icon: const Icon(Icons.send_rounded, size: 18),
-              label: const Text('Submit Request'),
+              onPressed: _isSubmitting ? null : _submit,
+              icon: _isSubmitting
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.send_rounded, size: 18),
+              label: Text(_isSubmitting ? 'Submitting...' : 'Submit Request'),
             ),
           ],
         ),
