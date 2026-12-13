@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../data/auth_store.dart';
 import '../../../data/mock_data_store.dart';
 import '../../../models/booking.dart';
 
@@ -17,7 +17,7 @@ class BookingHistoryScreen extends StatefulWidget {
 }
 
 class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
-  String _filter = 'Semua';
+  String _filter = 'All';
 
   @override
   Widget build(BuildContext context) {
@@ -29,14 +29,17 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       body: GetBuilder<MockDataStore>(
         init: MockDataStore.instance,
         builder: (store) {
-          final all = store.bookingsForUser(AppConstants.currentStudentNim)
+          final currentNim = AuthStore.instance.currentUser?.identityNumber;
+          final all = (currentNim != null && currentNim.isNotEmpty
+                  ? store.bookingsForUser(currentNim)
+                  : store.bookings.toList())
             ..sort((a, b) {
               final ad = a.createdAt ?? a.date;
               final bd = b.createdAt ?? b.date;
               return bd.compareTo(ad);
             });
 
-          final bookings = _filter == 'Semua'
+          final bookings = _filter == 'All'
               ? all
               : all.where((b) => b.status.label == _filter).toList();
 
@@ -46,14 +49,17 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               Expanded(
                 child: bookings.isEmpty
                     ? _buildEmpty()
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                        itemCount: bookings.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final booking = bookings[index];
-                          return _buildBookingCard(booking);
-                        },
+                    : RefreshIndicator(
+                        onRefresh: MockDataStore.instance.syncFromServer,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                          itemCount: bookings.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final booking = bookings[index];
+                            return _buildBookingCard(booking);
+                          },
+                        ),
                       ),
               ),
             ],
@@ -252,6 +258,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               if (booking.status == BookingStatus.rejected &&
                   booking.rejectionReason != null)
                 _detailRow('Rejection Reason', booking.rejectionReason!),
+              if (booking.inspectionStatus != 'pending')
+                _detailRow(
+                  'Room Inspection',
+                  '${booking.inspectionStatus.toUpperCase()}${booking.inspectionNotes != null ? ' — ${booking.inspectionNotes}' : ''}',
+                ),
             ],
           ),
         ),
