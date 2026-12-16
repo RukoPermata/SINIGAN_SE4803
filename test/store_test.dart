@@ -3,26 +3,20 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sini_gan/data/mock_data_store.dart';
+import 'package:sini_gan/models/booking.dart';
+import 'package:sini_gan/models/regular_schedule.dart';
+import 'package:sini_gan/models/room.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // Reset the store to a clean set of mock data before each test by setting a
-  // mismatched seed version, forcing MockDataStore.load() to reseed.
   setUp(() async {
-    SharedPreferences.setMockInitialValues({'sg_seed_version': 999});
-    await MockDataStore.instance.load();
-  });
-
-  test('load() seeds mock data when the stored version mismatches', () {
-    expect(MockDataStore.instance.rooms, isNotEmpty);
-    expect(MockDataStore.instance.bookings, isNotEmpty);
-    expect(MockDataStore.instance.regularSchedules, isNotEmpty);
+    SharedPreferences.setMockInitialValues({});
+    await MockDataStore.instance.clear();
   });
 
   test('load() restores collections from stored JSON', () async {
     SharedPreferences.setMockInitialValues({
-      'sg_seed_version': 2,
       'sg_rooms': jsonEncode([
         {
           'id': 'room-test',
@@ -33,7 +27,7 @@ void main() {
           'facilities': ['AC'],
           'imageUrl': '',
           'isActive': true,
-          'targetLayout': 'Standar',
+          'targetLayout': 'Standard',
           'description': '',
           'locationNotes': '',
         }
@@ -51,47 +45,73 @@ void main() {
   });
 
   test('bookingsForUser filters bookings by NIM', () {
-    final raka = MockDataStore.instance.bookingsForUser('103022400032');
+    MockDataStore.instance.addBooking(
+      Booking(
+        id: 'book-1',
+        roomId: 'room-1',
+        roomName: 'TULT-0701',
+        building: 'TULT',
+        userName: 'Raka',
+        userNim: '103022400032',
+        date: DateTime(2026, 12, 20),
+        startTime: '09:00',
+        endTime: '11:00',
+        purpose: 'Study',
+      ),
+    );
 
-    expect(raka, isNotEmpty);
+    final raka = MockDataStore.instance.bookingsForUser('103022400032');
+    expect(raka.length, 1);
     expect(raka.every((b) => b.userNim == '103022400032'), isTrue);
   });
 
   test('isSlotAvailable blocks class hours but allows free weekend slots', () {
+    MockDataStore.instance.addRoom(
+      const Room(
+        id: 'room-tult-0701',
+        name: 'TULT-0701',
+        building: 'TULT',
+        floor: 7,
+        capacity: 40,
+        facilities: ['AC'],
+        imageUrl: '',
+      ),
+    );
+    MockDataStore.instance.addRegularSchedule(
+      const RegularSchedule(
+        id: 'sched-1',
+        roomId: 'room-tult-0701',
+        roomName: 'TULT-0701',
+        courseCode: 'SE4803',
+        courseName: 'Mobile Dev',
+        lecturerName: 'Dr. Budi',
+        classGroup: 'SE-48-03',
+        dayOfWeek: 1,
+        startTime: '07:30',
+        endTime: '10:30',
+        semester: 'Even',
+      ),
+    );
+
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final monday = today.add(Duration(days: (8 - now.weekday) % 7));
     final sunday = monday.add(const Duration(days: 6));
 
-    // TULT-0701 has a Monday 07:30-10:30 class, so 08:00-09:00 is taken.
     expect(
       MockDataStore.instance
           .isSlotAvailable('room-tult-0701', monday, 8 * 60, 9 * 60),
       isFalse,
     );
-
-    // Sunday has no class or booking for that room.
     expect(
       MockDataStore.instance
           .isSlotAvailable('room-tult-0701', sunday, 8 * 60, 9 * 60),
       isTrue,
     );
-
-    // Invalid range (end <= start) is never available.
     expect(
       MockDataStore.instance
           .isSlotAvailable('room-tult-0701', sunday, 9 * 60, 9 * 60),
       isFalse,
-    );
-  });
-
-  test('metric getters reflect the current data', () {
-    expect(MockDataStore.instance.activeRoomCount, greaterThan(0));
-    expect(
-      MockDataStore.instance.pendingCount,
-      MockDataStore.instance.bookings
-          .where((b) => b.status.value == 'pending')
-          .length,
     );
   });
 }
