@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:flutter/services.dart';
 
-import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../admin/screens/admin_dashboard_tab.dart';
 import '../admin/screens/admin_profile_screen.dart';
@@ -190,18 +189,17 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _logout() => Get.offAllNamed(AppRoutes.login);
-
   void _handleBack() {
+    // Nested pages first, then the first tab, then exit without signing out.
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (_currentIndex != 0) {
       setState(() => _currentIndex = 0);
       return;
     }
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else {
-      _logout();
-    }
+    SystemNavigator.pop();
   }
 
   @override

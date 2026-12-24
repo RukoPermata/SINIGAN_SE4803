@@ -5,12 +5,23 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/auth_store.dart';
 import '../../shared/widgets/profile_widgets.dart';
+import '../view_models/admin_profile_view_model.dart';
 import 'room_management_screen.dart';
 
 /// Admin "Profile" tab: identity card, access to Room Management (moved out of
 /// the bottom nav), and logout.
 class AdminProfileScreen extends StatelessWidget {
-  const AdminProfileScreen({super.key});
+  const AdminProfileScreen({super.key, this.viewModel});
+
+  /// Injected profile VM; defaults to the production adapter.
+  final AdminProfileViewModel? viewModel;
+
+  AdminProfileViewModel _resolve() =>
+      viewModel ??
+      AdminProfileViewModel(
+        readProfile: () => AuthStore.instance.currentUser,
+        logout: AuthStore.instance.logout,
+      );
 
   Future<void> _logout(BuildContext context) async {
     final shouldLogout = await showDialog<bool>(
@@ -32,21 +43,28 @@ class AdminProfileScreen extends StatelessWidget {
     );
 
     if (shouldLogout == true) {
-      await AuthStore.instance.logout();
+      final vm =
+          viewModel ??
+          AdminProfileViewModel(
+            readProfile: () => AuthStore.instance.currentUser,
+            logout: AuthStore.instance.logout,
+          );
+      await vm.logout();
       Get.offAllNamed(AppRoutes.login);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<AuthStore>(
-      init: AuthStore.instance,
-      builder: (auth) {
-        final user = auth.currentUser;
-        final name = user?.name ?? '';
-        final adminId = user?.identityNumber ?? '';
-        final unit = user?.unit ?? '-';
-        final initials = user?.initials ?? 'AD';
+    final vm = _resolve();
+    return GetBuilder<AdminProfileViewModel>(
+      init: vm,
+      global: false,
+      builder: (profile) {
+        final name = profile.name;
+        final adminId = profile.adminId;
+        final unit = profile.unit;
+        final initials = profile.initials;
 
         return Scaffold(
           backgroundColor: AppColors.background,
