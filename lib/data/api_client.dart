@@ -7,6 +7,7 @@ import '../models/booking.dart';
 import '../models/regular_schedule.dart';
 import '../models/room.dart';
 import '../models/user_profile.dart';
+import 'services/room_service.dart';
 import 'services/transport.dart';
 
 export 'services/transport.dart'
@@ -221,82 +222,18 @@ class ApiClient extends GetConnect {
   // ROOMS
   // ==========================================
 
-  Future<List<Room>> getRooms() {
-    return _withRefresh(
-      () => _transport.request<List<Room>>(
-        'get',
-        '/rooms',
-        parse: (b) => (b as List<dynamic>)
-            .map((e) => Room.fromJson(e as Map<String, dynamic>))
-            .toList(),
-      ),
-    );
-  }
+  RoomService get _rooms =>
+      RoomService(transport: _transport, withRefresh: _withRefresh);
 
-  Future<Room> createRoom(Room room) {
-    return _withRefresh(
-      () => _transport.request<Room>(
-        'post',
-        '/rooms',
-        body: {
-          'name': room.name,
-          'building': room.building,
-          'floor': room.floor,
-          'capacity': room.capacity,
-          'facilities': room.facilities,
-          'imageUrl': room.imageUrl,
-          'isActive': room.isActive,
-          'targetLayout': room.targetLayout,
-          'description': room.description,
-          'locationNotes': room.locationNotes,
-          if (room.latitude != null) 'latitude': room.latitude,
-          if (room.longitude != null) 'longitude': room.longitude,
-        },
-        parse: (b) => Room.fromJson(b as Map<String, dynamic>),
-      ),
-    );
-  }
+  Future<List<Room>> getRooms() => _rooms.getRooms();
 
-  Future<Room> updateRoom(Room room) {
-    return _withRefresh(
-      () => _transport.request<Room>(
-        'patch',
-        '/rooms/${room.id}',
-        body: {
-          'name': room.name,
-          'building': room.building,
-          'floor': room.floor,
-          'capacity': room.capacity,
-          'facilities': room.facilities,
-          'imageUrl': room.imageUrl,
-          'isActive': room.isActive,
-          'targetLayout': room.targetLayout,
-          'description': room.description,
-          'locationNotes': room.locationNotes,
-          if (room.latitude != null) 'latitude': room.latitude,
-          if (room.longitude != null) 'longitude': room.longitude,
-        },
-        parse: (b) => Room.fromJson(b as Map<String, dynamic>),
-      ),
-    );
-  }
+  Future<Room> createRoom(Room room) => _rooms.createRoom(room);
 
-  Future<Room> toggleRoomStatus(String id) {
-    return _withRefresh(
-      () => _transport.request<Room>(
-        'patch',
-        '/rooms/$id/toggle-status',
-        body: {},
-        parse: (b) => Room.fromJson(b as Map<String, dynamic>),
-      ),
-    );
-  }
+  Future<Room> updateRoom(Room room) => _rooms.updateRoom(room);
 
-  Future<void> deleteRoom(String id) {
-    return _withRefresh(
-      () => _transport.request<void>('delete', '/rooms/$id', parse: (_) {}),
-    );
-  }
+  Future<Room> toggleRoomStatus(String id) => _rooms.toggleRoomStatus(id);
+
+  Future<void> deleteRoom(String id) => _rooms.deleteRoom(id);
 
   // ==========================================
   // SCHEDULES
