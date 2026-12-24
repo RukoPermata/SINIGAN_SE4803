@@ -256,54 +256,140 @@ class MockDataStore extends GetxController {
     }
   }
 
-  /// Menambah ruangan baru ke dalam sistem
-  void addRoom(Room room) {
-    _rooms.add(room);
+  /// Menambah ruangan baru setelah server mengonfirmasi (ID dari server).
+  ///
+  /// A refused create (validation/conflict/auth) rethrows and invents no row.
+  /// A lost response rereads the room list and adopts the created room once,
+  /// otherwise rethrows so the form can keep the input for retry.
+  Future<void> addRoom(Room room) async {
+    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+      _rooms.add(room);
+      update();
+      _save();
+      return;
+    }
+    final session = SessionRepository.generation;
+    Room? created;
+    try {
+      created = await _api.createRoom(room);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final rooms = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final r in rooms) {
+        final known = _rooms.any((c) => c.id == r.id);
+        if (!known &&
+            r.name == room.name &&
+            r.building == room.building &&
+            r.floor == room.floor &&
+            r.capacity == room.capacity) {
+          created = r;
+          break;
+        }
+      }
+      if (created == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    _rooms.add(created);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-      final session = SessionRepository.generation;
-      _api
-          .createRoom(room)
-          .then((created) {
-            if (!SessionRepository.isCurrent(session)) return;
-            final idx = _rooms.indexWhere((r) => r.id == room.id);
-            if (idx != -1) {
-              _rooms[idx] = created;
-              update();
-              _save();
-            }
-          })
-          .catchError((_) {});
-    }
   }
 
-  /// Memperbarui informasi data ruangan yang sudah ada
-  void updateRoom(Room room) {
+  /// Memperbarui ruangan setelah server mengonfirmasi.
+  ///
+  /// A refused edit rethrows and keeps the old row. A lost response rereads
+  /// the list: only an exact match of the requested fields is adopted, never
+  /// a blind resend.
+  Future<void> updateRoom(Room room) async {
     final index = _rooms.indexWhere((r) => r.id == room.id);
-    if (index != -1) {
+    if (index == -1) return;
+    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
       _rooms[index] = room;
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-        _api.updateRoom(room).catchError((_) => room);
-      }
+      return;
     }
+    final session = SessionRepository.generation;
+    Room? saved;
+    try {
+      saved = await _api.updateRoom(room);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final rooms = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final r in rooms) {
+        if (r.id == room.id && _sameRoomFields(r, room)) {
+          saved = r;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _rooms.indexWhere((r) => r.id == saved!.id);
+    if (idx == -1) return;
+    _rooms[idx] = saved;
+    update();
+    _save();
   }
 
-  /// Mengubah status aktif/nonaktif ruangan
-  void toggleRoomStatus(String roomId) {
+  /// Mengubah status aktif/nonaktif ruangan setelah server mengonfirmasi.
+  ///
+  /// A lost response rereads the list and only applies the toggle when the
+  /// server shows the desired state; the toggle request is never repeated.
+  Future<void> toggleRoomStatus(String roomId, {bool? isActive}) async {
     final index = _rooms.indexWhere((r) => r.id == roomId);
-    if (index != -1) {
-      final current = _rooms[index];
-      _rooms[index] = current.copyWith(isActive: !current.isActive);
+    if (index == -1) return;
+    final current = _rooms[index];
+    final desired = isActive ?? !current.isActive;
+    if (current.isActive == desired) return;
+    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+      _rooms[index] = current.copyWith(isActive: desired);
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-        _api.toggleRoomStatus(roomId).catchError((_) => current);
-      }
+      return;
     }
+    final session = SessionRepository.generation;
+    Room? saved;
+    try {
+      saved = await _api.toggleRoomStatus(roomId);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final rooms = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final r in rooms) {
+        if (r.id == roomId && r.isActive == desired) {
+          saved = r;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _rooms.indexWhere((r) => r.id == roomId);
+    if (idx == -1) return;
+    _rooms[idx] = saved;
+    update();
+    _save();
   }
+
+  static bool _isWriteRefusal(ApiException error) =>
+      error.kind == ApiErrorKind.conflict ||
+      error.kind == ApiErrorKind.validation ||
+      error.kind == ApiErrorKind.authentication ||
+      error.kind == ApiErrorKind.forbidden;
+
+  static bool _sameRoomFields(Room a, Room b) =>
+      a.name == b.name &&
+      a.building == b.building &&
+      a.floor == b.floor &&
+      a.capacity == b.capacity &&
+      a.isActive == b.isActive &&
+      a.targetLayout == b.targetLayout &&
+      a.description == b.description &&
+      a.locationNotes == b.locationNotes &&
+      a.imageUrl == b.imageUrl &&
+      a.facilities.join(',') == b.facilities.join(',');
 
   /// Menghapus ruangan dari master data setelah server mengonfirmasi.
   ///
@@ -316,12 +402,7 @@ class MockDataStore extends GetxController {
       try {
         await _api.deleteRoom(roomId);
       } on ApiException catch (error) {
-        if (error.kind == ApiErrorKind.conflict ||
-            error.kind == ApiErrorKind.validation ||
-            error.kind == ApiErrorKind.authentication ||
-            error.kind == ApiErrorKind.forbidden) {
-          rethrow;
-        }
+        if (_isWriteRefusal(error)) rethrow;
         if (error.kind != ApiErrorKind.notFound) {
           // Response was lost or failed: reread before assuming absence.
           final rooms = await _api.getRooms();

@@ -132,6 +132,40 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
     super.dispose();
   }
 
+  final Set<String> _pendingToggles = {};
+
+  Future<void> _setRoomActive(Room room, bool active) async {
+    if (_pendingToggles.contains(room.id)) return;
+    setState(() => _pendingToggles.add(room.id));
+    try {
+      await MockDataStore.instance.toggleRoomStatus(room.id, isActive: active);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            active
+                ? 'Room ${room.name} is now Active (bookable).'
+                : 'Room ${room.name} is now Inactive.',
+          ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: active ? AppColors.success : AppColors.error,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update ${room.name}: ${error.message}'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _pendingToggles.remove(room.id));
+    }
+  }
+
   void _showRoomFormModal({Room? room}) {
     showModalBottomSheet<void>(
       context: context,
@@ -139,9 +173,11 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => _RoomFormSheet(
         room: room,
-        onSave: (savedRoom) {
+        onSave: (savedRoom) async {
           if (room != null) {
-            MockDataStore.instance.updateRoom(savedRoom);
+            await MockDataStore.instance.updateRoom(savedRoom);
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Room ${savedRoom.name} updated.'),
@@ -149,7 +185,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
               ),
             );
           } else {
-            MockDataStore.instance.addRoom(savedRoom);
+            await MockDataStore.instance.addRoom(savedRoom);
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Room ${savedRoom.name} added.'),
@@ -199,6 +237,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                           return;
                         }
                         setDialogState(() => busy = false);
+                        ScaffoldMessenger.of(context).hideCurrentSnackBar();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -222,6 +261,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Room ${room.name} deleted.'),
@@ -255,7 +295,20 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       ),
     );
     if (deactivate == true && mounted) {
-      MockDataStore.instance.toggleRoomStatus(room.id);
+      try {
+        await MockDataStore.instance.toggleRoomStatus(room.id, isActive: false);
+      } on ApiException catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to deactivate ${room.name}: ${error.message}',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     }
   }
 
@@ -830,22 +883,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                       activeTrackColor: AppColors.successLight,
                       inactiveThumbColor: AppColors.error,
                       inactiveTrackColor: AppColors.errorLight,
-                      onChanged: (val) {
-                        MockDataStore.instance.toggleRoomStatus(room.id);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              val
-                                  ? 'Room ${room.name} is now Active (bookable).'
-                                  : 'Room ${room.name} is now Inactive.',
-                            ),
-                            duration: const Duration(seconds: 2),
-                            backgroundColor: val
-                                ? AppColors.success
-                                : AppColors.error,
-                          ),
-                        );
-                      },
+                      onChanged: _pendingToggles.contains(room.id)
+                          ? null
+                          : (val) => _setRoomActive(room, val),
                     ),
                     Text(
                       room.isActive ? 'Active' : 'Inactive',
@@ -956,7 +996,7 @@ class _RoomFormSheet extends StatefulWidget {
   const _RoomFormSheet({required this.room, required this.onSave});
 
   final Room? room;
-  final ValueChanged<Room> onSave;
+  final Future<void> Function(Room) onSave;
 
   @override
   State<_RoomFormSheet> createState() => _RoomFormSheetState();
@@ -976,6 +1016,7 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
 
   late String _targetLayout;
   late bool _isActive;
+  bool _saving = false;
 
   final List<String> _layoutOptions = const [
     'Standard',
@@ -1047,8 +1088,9 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
 
     final facilities = _facilitiesController.text
         .split(',')
@@ -1074,8 +1116,23 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
       locationNotes: _locationNotesController.text.trim(),
     );
 
-    widget.onSave(room);
-    Navigator.pop(context);
+    try {
+      await widget.onSave(room);
+      if (!mounted) return;
+      Navigator.pop(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to ${widget.room != null ? 'update' : 'add'} room: ${error.message}',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -1351,7 +1408,7 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
 
                 // Tombol Simpan
                 ElevatedButton(
-                  onPressed: _submit,
+                  onPressed: _saving ? null : _submit,
                   child: Text(isEdit ? 'Save Changes' : 'Add Room'),
                 ),
               ],
