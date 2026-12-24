@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/user_profile.dart';
 import '../api_client.dart';
+import '../api_ports.dart';
 
 export '../api_client.dart' show SessionSuperseded;
 
@@ -19,6 +20,38 @@ class SessionRepository {
   static VoidCallback? onInvalidated;
 
   static void invalidateScopes() => onInvalidated?.call();
+
+  /// Fetches the current profile from the server and keeps the confirmed
+  /// fields; returns null when nothing new was confirmed. Transient failures
+  /// are swallowed so offline sessions keep their last confirmed profile.
+  static Future<UserProfile?> refreshConfirmedProfile(
+    UserProfile? current, {
+    AuthApi? api,
+  }) async {
+    final session = generation;
+    final authApi = api ?? const ApiClientAuthApi();
+    try {
+      final fetched = await authApi.getMe();
+      if (!isCurrent(session)) return null;
+      return mergeConfirmed(current, fetched);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Saves the notification preference and returns the confirmed profile, or
+  /// null when the change was refused or the session moved on.
+  static Future<UserProfile?> saveConfirmedPreference(
+    UserProfile? current,
+    bool enabled, {
+    AuthApi? api,
+  }) async {
+    final session = generation;
+    final authApi = api ?? const ApiClientAuthApi();
+    final updated = await authApi.updatePreferences(enabled);
+    if (!isCurrent(session)) return null;
+    return mergeConfirmed(current, updated);
+  }
 
   /// Merges a profile response into [current] keeping only fields the server
   /// actually confirmed. Omitted preferences and quota keep their old values.

@@ -11,7 +11,9 @@ import '../admin/screens/schedule_management_screen.dart';
 import '../student/screens/booking_history_screen.dart';
 import '../student/screens/room_catalog_screen.dart';
 import '../student/screens/student_home_tab.dart';
+import '../student/bindings/profile_binding.dart';
 import '../student/screens/student_profile_screen.dart';
+import '../student/view_models/student_profile_view_model.dart';
 
 /// Peran pengguna untuk menentukan daftar tab navigasi yang ditampilkan.
 enum UserRole { student, admin }
@@ -73,7 +75,7 @@ class AppNavigation {
       icon: Icons.person_outline_rounded,
       activeIcon: Icons.person_rounded,
       roles: const {UserRole.student},
-      page: () => const StudentProfileScreen(),
+      page: () => StudentProfileScreen(viewModel: ProfileBinding.controller()),
     ),
 
     // ===== Admin / Pengelola =====
@@ -148,9 +150,12 @@ class AppShellScope extends InheritedWidget {
 /// Membangun `IndexedStack` halaman dan `BottomNav` dari daftar destinasi yang
 /// sama ([AppNavigation.forRole]) sehingga tidak ada duplikasi maupun pergeseran.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.role});
+  const AppShell({super.key, required this.role, this.studentProfileViewModel});
 
   final UserRole role;
+
+  /// Injected student profile VM; defaults to the production binding.
+  final StudentProfileViewModel? studentProfileViewModel;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -172,6 +177,17 @@ class _AppShellState extends State<AppShell> {
   void _selectByLabel(String label) {
     final index = _destinations.indexWhere((d) => d.label == label);
     if (index != -1) _selectIndex(index);
+  }
+
+  StudentProfileViewModel? _profileViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.role == UserRole.student) {
+      _profileViewModel =
+          widget.studentProfileViewModel ?? ProfileBinding.controller();
+    }
   }
 
   void _logout() => Get.offAllNamed(AppRoutes.login);
@@ -203,7 +219,11 @@ class _AppShellState extends State<AppShell> {
           body: IndexedStack(
             index: _currentIndex,
             children: [
-              for (final destination in _destinations) destination.page(),
+              for (final destination in _destinations)
+                destination.label == 'Profile' &&
+                        widget.role == UserRole.student
+                    ? StudentProfileScreen(viewModel: _profileViewModel!)
+                    : destination.page(),
             ],
           ),
           bottomNavigationBar: BottomNav(
