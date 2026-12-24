@@ -5,15 +5,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_profile.dart';
 import 'api_client.dart';
+import 'api_ports.dart';
 import 'mock_data_store.dart';
 
 class AuthStore extends GetxController {
   AuthStore._internal() {
-    ApiClient.instance.onTokensRefreshed = (access, refresh) async {
-      accessToken = access;
-      refreshToken = refresh;
-      await _persistTokens();
-    };
+    registerProductionServices();
+    if (Get.find<AuthApi>() is ApiClientAuthApi) {
+      ApiClient.instance.onTokensRefreshed = (access, refresh) async {
+        accessToken = access;
+        refreshToken = refresh;
+        await _persistTokens();
+      };
+    }
+  }
+
+  AuthApi get _api => Get.find<AuthApi>();
+
+  /// Mengganti operasi autentikasi (dipakai tes sebelum store disentuh).
+  /// Logout sinkron tanpa memanggil backend; hanya untuk tes.
+  void logoutForTest() {
+    currentUser = null;
+    accessToken = null;
+    refreshToken = null;
+    isLoading = false;
+    update();
+  }
+
+  static void bindAuthApi(AuthApi api) {
+    if (Get.isRegistered<AuthApi>()) Get.delete<AuthApi>(force: true);
+    Get.put<AuthApi>(api, permanent: true);
   }
 
   static AuthStore? _instance;
@@ -58,10 +79,12 @@ class AuthStore extends GetxController {
       }
 
       if (isAuthenticatedWithServer) {
-        ApiClient.instance.setTokens(
-          accessToken: accessToken,
-          refreshToken: refreshToken,
-        );
+        if (!Get.isRegistered<AuthApi>() || _api is ApiClientAuthApi) {
+          ApiClient.instance.setTokens(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+          );
+        }
         // Refresh profile in background; ignore if offline
         refreshProfile().catchError((_) {});
       }
@@ -75,7 +98,7 @@ class AuthStore extends GetxController {
     isLoading = true;
     update();
     try {
-      final data = await ApiClient.instance.login(identity, password);
+      final data = await _api.login(identity, password);
       await _applyAuthResponse(data);
       await MockDataStore.instance.syncFromServer();
       await refreshProfile().catchError((_) {});
@@ -96,7 +119,7 @@ class AuthStore extends GetxController {
     isLoading = true;
     update();
     try {
-      final data = await ApiClient.instance.register(
+      final data = await _api.register(
         name: name,
         identityNumber: identityNumber,
         email: email,
@@ -114,7 +137,7 @@ class AuthStore extends GetxController {
 
   Future<void> refreshProfile() async {
     if (!isAuthenticatedWithServer) return;
-    final profile = await ApiClient.instance.getMe();
+    final profile = await _api.getMe();
     currentUser = profile;
     await _persistUser();
     update();
@@ -127,14 +150,14 @@ class AuthStore extends GetxController {
     update();
     if (isAuthenticatedWithServer) {
       try {
-        await ApiClient.instance.updatePreferences(enabled);
+        await _api.updatePreferences(enabled);
       } catch (_) {}
     }
   }
 
   Future<void> logout() async {
     if (isAuthenticatedWithServer) {
-      await ApiClient.instance.logout(refreshToken);
+      await _api.logout(refreshToken ?? '');
     }
     ApiClient.instance.clearTokens();
     currentUser = null;

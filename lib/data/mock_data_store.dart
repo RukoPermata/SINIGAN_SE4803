@@ -8,7 +8,7 @@ import '../models/blackout_period.dart';
 import '../models/booking.dart';
 import '../models/regular_schedule.dart';
 import '../models/room.dart';
-import 'api_client.dart';
+import 'api_ports.dart';
 import 'auth_store.dart';
 
 /// Single source of truth aplikasi SINI-GAN.
@@ -18,6 +18,7 @@ import 'auth_store.dart';
 /// seluruh layar aplikasi yang mendengarkan instance ini.
 class MockDataStore extends GetxController {
   MockDataStore._internal() {
+    registerProductionServices();
     _rooms = [];
     _bookings = [];
     _regularSchedules = [];
@@ -25,6 +26,29 @@ class MockDataStore extends GetxController {
   }
 
   static MockDataStore? _instance;
+
+  /// Sumber operasi backend; tes mengganti binding ini dengan fake.
+  DataApi get _api => Get.find<DataApi>();
+
+  /// True pada implementasi produksi (berbasis jaringan), false pada fake tes.
+  bool get _remote => _api is ApiClientDataApi;
+
+  /// Mengganti operasi backend (dipakai tes sebelum store disentuh).
+  /// Mengosongkan seluruh data di memori tanpa menyentuh SharedPreferences.
+  void clearForTest() {
+    _rooms = [];
+    _bookings = [];
+    _regularSchedules = [];
+    _blackoutPeriods = [];
+    _notifications = [];
+    _unreadNotificationCount = 0;
+    update();
+  }
+
+  static void bindDataApi(DataApi api) {
+    if (Get.isRegistered<DataApi>()) Get.delete<DataApi>(force: true);
+    Get.put<DataApi>(api, permanent: true);
+  }
 
   /// Singleton instance agar seluruh layar mengakses data yang sama.
   /// Terdaftar otomatis pada container dependensi GetX melalui `Get.put`.
@@ -164,14 +188,15 @@ class MockDataStore extends GetxController {
     update();
     try {
       final results = await Future.wait([
-        ApiClient.instance.getRooms(),
-        ApiClient.instance.getSchedules(),
-        ApiClient.instance.getBlackouts(),
-        ApiClient.instance.getBookings(),
-        ApiClient.instance.getNotifications(),
+        _api.getRooms(),
+        _api.getSchedules(),
+        _api.getBlackouts(),
+        _api.getBookings(),
+        _api.getNotifications(),
       ]);
 
-      _rooms = results[0] as List<Room>;
+      final roomsResult = results[0] as List<Room>;
+      _rooms = roomsResult;
       _regularSchedules = results[1] as List<RegularSchedule>;
       _blackoutPeriods = results[2] as List<BlackoutPeriod>;
       _bookings = results[3] as List<Booking>;
@@ -229,8 +254,8 @@ class MockDataStore extends GetxController {
     _rooms.add(room);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api
           .createRoom(room)
           .then((created) {
             final idx = _rooms.indexWhere((r) => r.id == room.id);
@@ -251,8 +276,8 @@ class MockDataStore extends GetxController {
       _rooms[index] = room;
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance.updateRoom(room).catchError((_) => room);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.updateRoom(room).catchError((_) => room);
       }
     }
   }
@@ -265,8 +290,8 @@ class MockDataStore extends GetxController {
       _rooms[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance.toggleRoomStatus(roomId).catchError((_) => current);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.toggleRoomStatus(roomId).catchError((_) => current);
       }
     }
   }
@@ -276,8 +301,8 @@ class MockDataStore extends GetxController {
     _rooms.removeWhere((r) => r.id == roomId);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.deleteRoom(roomId).catchError((_) {});
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api.deleteRoom(roomId).catchError((_) {});
     }
   }
 
@@ -295,8 +320,8 @@ class MockDataStore extends GetxController {
     _regularSchedules.add(schedule);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api
           .createSchedule(schedule)
           .then((created) {
             final idx = _regularSchedules.indexWhere(
@@ -319,8 +344,8 @@ class MockDataStore extends GetxController {
       _regularSchedules[index] = schedule;
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance.updateSchedule(schedule).catchError((_) => schedule);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.updateSchedule(schedule).catchError((_) => schedule);
       }
     }
   }
@@ -330,8 +355,8 @@ class MockDataStore extends GetxController {
     _regularSchedules.removeWhere((s) => s.id == scheduleId);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.deleteSchedule(scheduleId).catchError((_) {});
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api.deleteSchedule(scheduleId).catchError((_) {});
     }
   }
 
@@ -343,10 +368,8 @@ class MockDataStore extends GetxController {
       _regularSchedules[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance
-            .toggleScheduleStatus(scheduleId)
-            .catchError((_) => current);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.toggleScheduleStatus(scheduleId).catchError((_) => current);
       }
     }
   }
@@ -368,8 +391,8 @@ class MockDataStore extends GetxController {
     _blackoutPeriods.add(period);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api
           .createBlackout(period)
           .then((created) {
             final idx = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
@@ -390,8 +413,8 @@ class MockDataStore extends GetxController {
       _blackoutPeriods[index] = period;
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance.updateBlackout(period).catchError((_) => period);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.updateBlackout(period).catchError((_) => period);
       }
     }
   }
@@ -401,8 +424,8 @@ class MockDataStore extends GetxController {
     _blackoutPeriods.removeWhere((bo) => bo.id == periodId);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.deleteBlackout(periodId).catchError((_) {});
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api.deleteBlackout(periodId).catchError((_) {});
     }
   }
 
@@ -414,10 +437,8 @@ class MockDataStore extends GetxController {
       _blackoutPeriods[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance
-            .toggleBlackoutStatus(periodId)
-            .catchError((_) => current);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.toggleBlackoutStatus(periodId).catchError((_) => current);
       }
     }
   }
@@ -501,8 +522,8 @@ class MockDataStore extends GetxController {
     required String endTime,
     required String purpose,
   }) async {
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      final created = await ApiClient.instance.createBooking(
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      final created = await _api.createBooking(
         roomId: room.id,
         date: date,
         startTime: startTime,
@@ -545,8 +566,8 @@ class MockDataStore extends GetxController {
       );
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance.approveBooking(bookingId).catchError((_) => current);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.approveBooking(bookingId).catchError((_) => current);
       }
     }
   }
@@ -565,10 +586,8 @@ class MockDataStore extends GetxController {
       );
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer) {
-        ApiClient.instance
-            .rejectBooking(bookingId, cleanReason)
-            .catchError((_) => current);
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api.rejectBooking(bookingId, cleanReason).catchError((_) => current);
       }
     }
   }
@@ -588,9 +607,9 @@ class MockDataStore extends GetxController {
       update();
       _save();
     }
-    if (AuthStore.instance.isAuthenticatedWithServer) {
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
       try {
-        final updated = await ApiClient.instance.inspectBooking(
+        final updated = await _api.inspectBooking(
           bookingId,
           inspectionStatus: inspectionStatus,
           inspectionNotes: notes,
@@ -611,8 +630,8 @@ class MockDataStore extends GetxController {
       if (_unreadNotificationCount > 0) _unreadNotificationCount--;
       update();
     }
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.markNotificationRead(id).catchError((_) {});
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api.markNotificationRead(id).catchError((_) {});
     }
   }
 
@@ -622,8 +641,8 @@ class MockDataStore extends GetxController {
         .toList();
     _unreadNotificationCount = 0;
     update();
-    if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.markAllNotificationsRead().catchError((_) {});
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      _api.markAllNotificationsRead().catchError((_) {});
     }
   }
 
@@ -645,6 +664,15 @@ class MockDataStore extends GetxController {
       );
       update();
       _save();
+      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+        _api
+            .updateBookingPhotos(
+              bookingId,
+              beforePhotoUrl: beforePhotoUrl,
+              afterPhotoUrl: afterPhotoUrl,
+            )
+            .catchError((_) => _bookings[index]);
+      }
     }
   }
 }

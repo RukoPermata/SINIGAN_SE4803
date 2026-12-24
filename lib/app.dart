@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'bootstrap.dart';
+import 'data/api_ports.dart';
 import 'data/auth_store.dart';
 import 'data/mock_data_store.dart';
 import 'features/admin/screens/admin_dashboard_screen.dart';
@@ -21,7 +23,35 @@ class InitialBinding extends Bindings {
 }
 
 class SiniGanApp extends StatelessWidget {
-  const SiniGanApp({super.key});
+  /// One key per app instance so each mount owns its own navigator.
+  static final GlobalKey<NavigatorState> _navigatorKey =
+      GlobalKey<NavigatorState>(debugLabel: 'sini_gan');
+  const SiniGanApp({
+    super.key,
+    this.authApi = const ApiClientAuthApi(),
+    this.dataApi = const ApiClientDataApi(),
+    this.loadStores = true,
+    this.preloaded = false,
+  });
+
+  final AuthApi authApi;
+  final DataApi dataApi;
+
+  /// False for widget tests that mount the app synchronously.
+  final bool loadStores;
+
+  /// True when the caller already ran [AppBootstrap.run]. A freshly mounted
+  /// app then builds its routes synchronously instead of waiting a frame.
+  final bool preloaded;
+
+  /// Runs the bootstrap once per app instance, before the first frame.
+  static Future<void>? _booted;
+  Future<void> _bootstrap() => _booted ??= AppBootstrap(
+    authApi: authApi,
+    dataApi: dataApi,
+    loadSession: loadStores,
+    syncOnStart: loadStores,
+  ).run().catchError((_) {});
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +61,26 @@ class SiniGanApp extends StatelessWidget {
               : AppRoutes.studentHome)
         : AppRoutes.login;
 
+    if (loadStores && !preloaded) {
+      return FutureBuilder<void>(
+        future: _bootstrap(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: SizedBox.shrink(),
+            );
+          }
+          return _buildApp(initialRoute);
+        },
+      );
+    }
+    return _buildApp(initialRoute);
+  }
+
+  Widget _buildApp(String initialRoute) {
     return GetMaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'SINI-GAN',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
