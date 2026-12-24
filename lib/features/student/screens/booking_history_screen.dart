@@ -9,6 +9,58 @@ import '../../../data/mock_data_store.dart';
 import '../../../models/booking.dart';
 
 /// Riwayat peminjaman mahasiswa beserta alasan penolakan (FR-08, FR-15).
+
+/// ViewModel for [BookingHistoryScreen].
+///
+/// Owns the status filter and the "my bookings, newest first" query.
+class BookingHistoryController extends GetxController {
+  BookingHistoryController({MockDataStore? store})
+    : _store = store ?? MockDataStore.instance;
+
+  final MockDataStore _store;
+
+  static const String allFilter = 'All';
+  static const List<String> filters = [
+    allFilter,
+    'Pending',
+    'Approved',
+    'Rejected',
+  ];
+
+  String _filter = allFilter;
+  String get filter => _filter;
+
+  /// The signed-in user's bookings, newest first.
+  List<Booking> get allBookings {
+    final nim = AuthStore.instance.currentUser?.identityNumber;
+    final bookings =
+        (nim != null && nim.isNotEmpty
+              ? _store.bookingsForUser(nim)
+              : _store.bookings.toList())
+          ..sort((a, b) {
+            final ad = a.createdAt ?? a.date;
+            final bd = b.createdAt ?? b.date;
+            return bd.compareTo(ad);
+          });
+    return bookings;
+  }
+
+  /// Bookings matching the selected status label.
+  List<Booking> get bookings {
+    final all = allBookings;
+    if (_filter == allFilter) return all;
+    return all.where((booking) => booking.status.label == _filter).toList();
+  }
+
+  bool get isEmpty => bookings.isEmpty;
+
+  void setFilter(String value) {
+    if (_filter == value) return;
+    _filter = value;
+    update();
+  }
+}
+
 class BookingHistoryScreen extends StatefulWidget {
   const BookingHistoryScreen({super.key});
 
@@ -17,7 +69,19 @@ class BookingHistoryScreen extends StatefulWidget {
 }
 
 class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
-  String _filter = 'All';
+  late final BookingHistoryController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = BookingHistoryController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,57 +92,47 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       ),
       body: GetBuilder<MockDataStore>(
         init: MockDataStore.instance,
-        builder: (store) {
-          final currentNim = AuthStore.instance.currentUser?.identityNumber;
-          final all =
-              (currentNim != null && currentNim.isNotEmpty
-                    ? store.bookingsForUser(currentNim)
-                    : store.bookings.toList())
-                ..sort((a, b) {
-                  final ad = a.createdAt ?? a.date;
-                  final bd = b.createdAt ?? b.date;
-                  return bd.compareTo(ad);
-                });
+        builder: (_) => GetBuilder<BookingHistoryController>(
+          init: _controller,
+          builder: (controller) {
+            final bookings = controller.bookings;
 
-          final bookings = _filter == 'All'
-              ? all
-              : all.where((b) => b.status.label == _filter).toList();
-
-          return Column(
-            children: [
-              _buildFilters(),
-              Expanded(
-                child: bookings.isEmpty
-                    ? _buildEmpty()
-                    : RefreshIndicator(
-                        onRefresh: MockDataStore.instance.syncFromServer,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                          itemCount: bookings.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final booking = bookings[index];
-                            return _buildBookingCard(booking);
-                          },
+            return Column(
+              children: [
+                _buildFilters(controller),
+                Expanded(
+                  child: bookings.isEmpty
+                      ? _buildEmpty()
+                      : RefreshIndicator(
+                          onRefresh: MockDataStore.instance.syncFromServer,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                            itemCount: bookings.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final booking = bookings[index];
+                              return _buildBookingCard(booking);
+                            },
+                          ),
                         ),
-                      ),
-              ),
-            ],
-          );
-        },
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _buildFilters() {
-    const filters = ['All', 'Pending', 'Approved', 'Rejected'];
+  Widget _buildFilters(BookingHistoryController controller) {
+    final filters = BookingHistoryController.filters;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Row(
         children: filters.map((filter) {
-          final selected = _filter == filter;
+          final selected = controller.filter == filter;
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
@@ -98,7 +152,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
               ),
-              onSelected: (_) => setState(() => _filter = filter),
+              onSelected: (_) => controller.setFilter(filter),
             ),
           );
         }).toList(),
