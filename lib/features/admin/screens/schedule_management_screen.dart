@@ -14,6 +14,106 @@ import '../../../models/room.dart';
 
 /// Layar Pengelolaan Jadwal Perkuliahan Reguler (FR-11)
 /// dan Pemblokiran Tanggal Nonaktif / Blackout Dates (FR-12).
+
+/// ViewModel for [ScheduleManagementScreen] (FR-11).
+///
+/// Owns the regular-schedule day/room filters and the blackout status filter
+/// plus the derived lists. Writes still go through [MockDataStore].
+class ScheduleManagementController extends GetxController {
+  ScheduleManagementController({MockDataStore? store})
+    : _store = store ?? MockDataStore.instance;
+
+  final MockDataStore _store;
+
+  static const String blackoutAll = 'all';
+  static const String blackoutActive = 'active';
+  static const String blackoutInactive = 'inactive';
+
+  /// Day chips: "All Days" plus Monday..Saturday.
+  static const List<({String name, int? value})> dayOptions = [
+    (name: 'All Days', value: null),
+    (name: 'Monday', value: 1),
+    (name: 'Tuesday', value: 2),
+    (name: 'Wednesday', value: 3),
+    (name: 'Thursday', value: 4),
+    (name: 'Friday', value: 5),
+    (name: 'Saturday', value: 6),
+  ];
+
+  int? _selectedDayFilter;
+  String? _selectedRoomFilter;
+  String _blackoutFilter = blackoutAll;
+
+  int? get selectedDayFilter => _selectedDayFilter;
+  String? get selectedRoomFilter => _selectedRoomFilter;
+  String get blackoutFilter => _blackoutFilter;
+
+  List<RegularSchedule> get regularSchedules => _store.regularSchedules;
+  List<BlackoutPeriod> get blackoutPeriods => _store.blackoutPeriods;
+  List<Room> get rooms => _store.rooms;
+
+  /// Regular schedules matching the day & room filters, Monday..Saturday then
+  /// by start time.
+  List<RegularSchedule> get filteredSchedules {
+    final filtered = regularSchedules.where((schedule) {
+      if (_selectedDayFilter != null &&
+          schedule.dayOfWeek != _selectedDayFilter) {
+        return false;
+      }
+      if (_selectedRoomFilter != null &&
+          schedule.roomId != _selectedRoomFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
+    filtered.sort((a, b) {
+      final dayCmp = a.dayOfWeek.compareTo(b.dayOfWeek);
+      if (dayCmp != 0) return dayCmp;
+      return a.startTime.compareTo(b.startTime);
+    });
+    return filtered;
+  }
+
+  bool get hasScheduleFilters =>
+      _selectedDayFilter != null || _selectedRoomFilter != null;
+
+  int get activeBlackoutCount =>
+      blackoutPeriods.where((period) => period.isActive).length;
+  int get inactiveBlackoutCount => blackoutPeriods.length - activeBlackoutCount;
+
+  /// Blackouts matching the active status filter.
+  List<BlackoutPeriod> get filteredBlackouts => blackoutPeriods.where((period) {
+    if (_blackoutFilter == blackoutActive) return period.isActive;
+    if (_blackoutFilter == blackoutInactive) return !period.isActive;
+    return true;
+  }).toList();
+
+  void setDayFilter(int? value) {
+    if (_selectedDayFilter == value) return;
+    _selectedDayFilter = value;
+    update();
+  }
+
+  void setRoomFilter(String? value) {
+    if (_selectedRoomFilter == value) return;
+    _selectedRoomFilter = value;
+    update();
+  }
+
+  void resetScheduleFilters() {
+    if (!hasScheduleFilters) return;
+    _selectedDayFilter = null;
+    _selectedRoomFilter = null;
+    update();
+  }
+
+  void setBlackoutFilter(String value) {
+    if (_blackoutFilter == value) return;
+    _blackoutFilter = value;
+    update();
+  }
+}
+
 class ScheduleManagementScreen extends StatefulWidget {
   const ScheduleManagementScreen({super.key});
 
@@ -26,16 +126,12 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  // Filter Tab 1: Jadwal Reguler
-  int? _selectedDayFilter; // null = Semua Hari, 1 = Senin, ..., 6 = Sabtu
-  String? _selectedRoomFilter; // null = Semua Ruangan
-
-  // Filter Tab 2: Blackout Dates
-  String _blackoutFilter = 'all'; // 'all', 'active', 'inactive'
+  late final ScheduleManagementController _controller;
 
   @override
   void initState() {
     super.initState();
+    _controller = ScheduleManagementController();
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
@@ -47,6 +143,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -54,88 +151,91 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   Widget build(BuildContext context) {
     return GetBuilder<MockDataStore>(
       init: MockDataStore.instance,
-      builder: (_) {
-        final regularSchedules = MockDataStore.instance.regularSchedules;
-        final blackoutPeriods = MockDataStore.instance.blackoutPeriods;
-        final rooms = MockDataStore.instance.rooms;
+      builder: (_) => GetBuilder<ScheduleManagementController>(
+        init: _controller,
+        builder: (controller) {
+          final regularSchedules = controller.regularSchedules;
+          final blackoutPeriods = controller.blackoutPeriods;
+          final rooms = controller.rooms;
 
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          appBar: AppBar(
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Schedule & Date Blocks',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            appBar: AppBar(
+              backgroundColor: AppColors.surface,
+              elevation: 0,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Schedule & Date Blocks',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                Text(
-                  'Manage class schedules & room blackout dates',
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.textSecondary,
+                  Text(
+                    'Manage class schedules & room blackout dates',
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            automaticallyImplyLeading: false,
-            bottom: TabBar(
-              controller: _tabController,
-              indicatorColor: AppColors.primary,
-              indicatorWeight: 3,
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.textSecondary,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
+                ],
               ),
-              tabs: [
-                Tab(
-                  icon: const Icon(Icons.calendar_today_outlined, size: 20),
-                  text: 'Class Schedules (${regularSchedules.length})',
+              automaticallyImplyLeading: false,
+              bottom: TabBar(
+                controller: _tabController,
+                indicatorColor: AppColors.primary,
+                indicatorWeight: 3,
+                labelColor: AppColors.primary,
+                unselectedLabelColor: AppColors.textSecondary,
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
                 ),
-                Tab(
-                  icon: const Icon(Icons.block_outlined, size: 20),
-                  text: 'Date Blocks (${blackoutPeriods.length})',
-                ),
+                tabs: [
+                  Tab(
+                    icon: const Icon(Icons.calendar_today_outlined, size: 20),
+                    text: 'Class Schedules (${regularSchedules.length})',
+                  ),
+                  Tab(
+                    icon: const Icon(Icons.block_outlined, size: 20),
+                    text: 'Date Blocks (${blackoutPeriods.length})',
+                  ),
+                ],
+              ),
+            ),
+            body: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildRegularSchedulesTab(controller, rooms),
+                _buildBlackoutPeriodsTab(controller, rooms),
               ],
             ),
-          ),
-          body: TabBarView(
-            controller: _tabController,
-            children: [
-              _buildRegularSchedulesTab(regularSchedules, rooms),
-              _buildBlackoutPeriodsTab(blackoutPeriods, rooms),
-            ],
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            heroTag: 'schedule_management_fab',
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            elevation: 4,
-            icon: Icon(
-              _tabController.index == 0 ? Icons.add : Icons.add_moderator,
-              size: 20,
+            floatingActionButton: FloatingActionButton.extended(
+              heroTag: 'schedule_management_fab',
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 4,
+              icon: Icon(
+                _tabController.index == 0 ? Icons.add : Icons.add_moderator,
+                size: 20,
+              ),
+              label: Text(
+                _tabController.index == 0 ? 'Add Schedule' : 'Block Dates',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              onPressed: () {
+                if (_tabController.index == 0) {
+                  _showAddScheduleDialog(rooms);
+                } else {
+                  _showAddBlackoutDialog(rooms);
+                }
+              },
             ),
-            label: Text(
-              _tabController.index == 0 ? 'Add Schedule' : 'Block Dates',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            onPressed: () {
-              if (_tabController.index == 0) {
-                _showAddScheduleDialog(rooms);
-              } else {
-                _showAddBlackoutDialog(rooms);
-              }
-            },
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -144,36 +244,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   // ===========================================================================
 
   Widget _buildRegularSchedulesTab(
-    List<RegularSchedule> schedules,
+    ScheduleManagementController controller,
     List<Room> rooms,
   ) {
-    // Terapkan filter hari & ruangan
-    final filteredSchedules = schedules.where((s) {
-      if (_selectedDayFilter != null && s.dayOfWeek != _selectedDayFilter) {
-        return false;
-      }
-      if (_selectedRoomFilter != null && s.roomId != _selectedRoomFilter) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    // Urutkan berdasarkan hari (Senin -> Sabtu), lalu jam mulai
-    filteredSchedules.sort((a, b) {
-      final dayCmp = a.dayOfWeek.compareTo(b.dayOfWeek);
-      if (dayCmp != 0) return dayCmp;
-      return a.startTime.compareTo(b.startTime);
-    });
-
-    final days = [
-      {'name': 'All Days', 'value': null},
-      {'name': 'Monday', 'value': 1},
-      {'name': 'Tuesday', 'value': 2},
-      {'name': 'Wednesday', 'value': 3},
-      {'name': 'Thursday', 'value': 4},
-      {'name': 'Friday', 'value': 5},
-      {'name': 'Saturday', 'value': 6},
-    ];
+    final filteredSchedules = controller.filteredSchedules;
+    final days = ScheduleManagementController.dayOptions;
 
     return Column(
       children: [
@@ -195,7 +270,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String?>(
                     isExpanded: true,
-                    value: _selectedRoomFilter,
+                    value: controller.selectedRoomFilter,
                     hint: const Row(
                       children: [
                         Icon(
@@ -245,11 +320,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         ),
                       ),
                     ],
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedRoomFilter = val;
-                      });
-                    },
+                    onChanged: controller.setRoomFilter,
                   ),
                 ),
               ),
@@ -260,12 +331,13 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: days.map((day) {
-                    final isSelected = _selectedDayFilter == day['value'];
+                    final isSelected =
+                        controller.selectedDayFilter == day.value;
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: FilterChip(
                         selected: isSelected,
-                        label: Text(day['name'] as String),
+                        label: Text(day.name),
                         labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: isSelected
@@ -286,11 +358,8 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                 : AppColors.border,
                           ),
                         ),
-                        onSelected: (selected) {
-                          setState(() {
-                            _selectedDayFilter = day['value'] as int?;
-                          });
-                        },
+                        onSelected: (selected) =>
+                            controller.setDayFilter(day.value),
                       ),
                     );
                   }).toList(),
@@ -314,14 +383,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (_selectedDayFilter != null || _selectedRoomFilter != null)
+              if (controller.hasScheduleFilters)
                 GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedDayFilter = null;
-                      _selectedRoomFilter = null;
-                    });
-                  },
+                  onTap: controller.resetScheduleFilters,
                   child: const Text(
                     'Reset Filters',
                     style: TextStyle(
@@ -341,8 +405,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               ? _buildEmptyState(
                   icon: Icons.event_note_outlined,
                   title: 'No Class Schedules',
-                  subtitle:
-                      _selectedDayFilter != null || _selectedRoomFilter != null
+                  subtitle: controller.hasScheduleFilters
                       ? 'No schedules match the selected filter.'
                       : 'No regular class schedules have been added yet.',
                   actionLabel: 'Add New Schedule',
@@ -599,18 +662,13 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   // ===========================================================================
 
   Widget _buildBlackoutPeriodsTab(
-    List<BlackoutPeriod> blackoutPeriods,
+    ScheduleManagementController controller,
     List<Room> rooms,
   ) {
-    // Terapkan filter status
-    final filteredBlackouts = blackoutPeriods.where((b) {
-      if (_blackoutFilter == 'active') return b.isActive;
-      if (_blackoutFilter == 'inactive') return !b.isActive;
-      return true;
-    }).toList();
-
-    final activeCount = blackoutPeriods.where((b) => b.isActive).length;
-    final inactiveCount = blackoutPeriods.length - activeCount;
+    final blackoutPeriods = controller.blackoutPeriods;
+    final filteredBlackouts = controller.filteredBlackouts;
+    final activeCount = controller.activeBlackoutCount;
+    final inactiveCount = controller.inactiveBlackoutCount;
 
     return Column(
       children: [
@@ -658,20 +716,32 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 children: [
                   _buildFilterTabChip(
                     label: 'All (${blackoutPeriods.length})',
-                    isSelected: _blackoutFilter == 'all',
-                    onTap: () => setState(() => _blackoutFilter = 'all'),
+                    isSelected:
+                        controller.blackoutFilter ==
+                        ScheduleManagementController.blackoutAll,
+                    onTap: () => controller.setBlackoutFilter(
+                      ScheduleManagementController.blackoutAll,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   _buildFilterTabChip(
                     label: 'Active ($activeCount)',
-                    isSelected: _blackoutFilter == 'active',
-                    onTap: () => setState(() => _blackoutFilter = 'active'),
+                    isSelected:
+                        controller.blackoutFilter ==
+                        ScheduleManagementController.blackoutActive,
+                    onTap: () => controller.setBlackoutFilter(
+                      ScheduleManagementController.blackoutActive,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   _buildFilterTabChip(
                     label: 'Inactive ($inactiveCount)',
-                    isSelected: _blackoutFilter == 'inactive',
-                    onTap: () => setState(() => _blackoutFilter = 'inactive'),
+                    isSelected:
+                        controller.blackoutFilter ==
+                        ScheduleManagementController.blackoutInactive,
+                    onTap: () => controller.setBlackoutFilter(
+                      ScheduleManagementController.blackoutInactive,
+                    ),
                   ),
                 ],
               ),
@@ -685,7 +755,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               ? _buildEmptyState(
                   icon: Icons.event_busy_outlined,
                   title: 'No Date Blocks',
-                  subtitle: _blackoutFilter != 'all'
+                  subtitle:
+                      controller.blackoutFilter !=
+                          ScheduleManagementController.blackoutAll
                       ? 'No blackouts with the selected status.'
                       : 'No inactive blackout dates have been added.',
                   actionLabel: 'Add New Blackout',
