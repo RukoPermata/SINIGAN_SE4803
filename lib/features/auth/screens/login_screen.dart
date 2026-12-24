@@ -6,10 +6,14 @@ import 'package:get/get.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_logo.dart';
-import '../../../data/auth_store.dart';
+import '../bindings/auth_binding.dart';
+import '../view_models/login_view_model.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.viewModel});
+
+  /// Injected from the route factory; defaults to the production controller.
+  final LoginViewModel? viewModel;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -20,33 +24,31 @@ class _LoginScreenState extends State<LoginScreen> {
   final _identityController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  late final LoginViewModel _viewModel =
+      widget.viewModel ?? AuthBinding.loginController();
   bool _obscurePassword = true;
-  bool _isSubmitting = false;
 
   Future<void> _submitLogin() async {
-    if (!_formKey.currentState!.validate() || _isSubmitting) return;
-    setState(() => _isSubmitting = true);
-    try {
-      final user = await AuthStore.instance.login(
-        _identityController.text.trim(),
-        _passwordController.text,
-      );
-      if (!mounted) return;
-      Get.offNamed(
-        user.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome,
-      );
-    } catch (error) {
+    if (!_formKey.currentState!.validate() || _viewModel.isSubmitting) return;
+    final role = await _viewModel.submit(
+      _identityController.text,
+      _passwordController.text,
+    );
+    if (!mounted) return;
+    if (role == null) {
       Get.snackbar(
         'Login Failed',
-        error.toString(),
+        _viewModel.errorMessage ?? 'Login gagal',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColors.error,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
       );
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      return;
     }
+    Get.offNamed(
+      role == 'admin' ? AppRoutes.adminDashboard : AppRoutes.studentHome,
+    );
   }
 
   @override
@@ -145,18 +147,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
 
                     const SizedBox(height: 24),
-                    ElevatedButton(
-                      onPressed: _isSubmitting ? null : _submitLogin,
-                      child: _isSubmitting
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Masuk'),
+                    ListenableBuilder(
+                      listenable: _viewModel,
+                      builder: (context, _) => ElevatedButton(
+                        onPressed: _viewModel.isSubmitting
+                            ? null
+                            : _submitLogin,
+                        child: _viewModel.isSubmitting
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Masuk'),
+                      ),
                     ),
 
                     const SizedBox(height: 28),

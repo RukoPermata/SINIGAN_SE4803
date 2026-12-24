@@ -9,18 +9,10 @@ class RegisterViewModel extends GetxController {
 
   final AuthSession _session;
 
-  static const List<String> roles = ['student', 'admin'];
-
   bool _isSubmitting = false;
   String? _errorMessage;
   String? _confirmedRole;
-  ({
-    String name,
-    String identityNumber,
-    String email,
-    String password,
-    String role,
-  })?
+  ({String name, String identityNumber, String email, String password})?
   _lastInput;
 
   bool get isSubmitting => _isSubmitting;
@@ -33,7 +25,6 @@ class RegisterViewModel extends GetxController {
     required String identityNumber,
     required String email,
     required String password,
-    required String role,
   }) {
     if (name.trim().isEmpty) return 'Nama lengkap wajib diisi';
     if (identityNumber.trim().isEmpty) return 'NIM/NIP wajib diisi';
@@ -44,7 +35,6 @@ class RegisterViewModel extends GetxController {
     }
     if (password.isEmpty) return 'Kata sandi wajib diisi';
     if (password.length < 8) return 'Kata sandi minimal 8 karakter';
-    if (!roles.contains(role)) return 'Peran tidak valid';
     return null;
   }
 
@@ -54,7 +44,6 @@ class RegisterViewModel extends GetxController {
     required String identityNumber,
     required String email,
     required String password,
-    required String role,
   }) async {
     if (_isSubmitting) return null;
     final message = validate(
@@ -62,7 +51,6 @@ class RegisterViewModel extends GetxController {
       identityNumber: identityNumber,
       email: email,
       password: password,
-      role: role,
     );
     if (message != null) {
       _errorMessage = message;
@@ -74,7 +62,6 @@ class RegisterViewModel extends GetxController {
       identityNumber: identityNumber.trim(),
       email: email.trim(),
       password: password,
-      role: role,
     );
     _lastInput = input;
     _isSubmitting = true;
@@ -86,7 +73,7 @@ class RegisterViewModel extends GetxController {
         identityNumber: input.identityNumber,
         email: input.email,
         password: input.password,
-        role: input.role,
+        role: 'student',
       );
       _confirmedRole = user.isAdmin ? 'admin' : 'student';
       return _confirmedRole;
@@ -108,7 +95,6 @@ class RegisterViewModel extends GetxController {
       identityNumber: input.identityNumber,
       email: input.email,
       password: input.password,
-      role: input.role,
     );
   }
 }

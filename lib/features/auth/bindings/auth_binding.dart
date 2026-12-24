@@ -26,8 +26,8 @@ class _StoreAuthSession implements AuthSession {
   );
 }
 
-/// Constructor-injected factories for the auth ViewModels. Screens switch to
-/// these in task 07; until then callers can inject a fake [AuthSession].
+/// Constructor-injected factories for the auth ViewModels. Screens accept the
+/// controller directly so tests can pass a fake [AuthSession].
 class AuthBinding {
   const AuthBinding._();
 

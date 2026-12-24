@@ -7,10 +7,14 @@ import 'package:get/get.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_logo.dart';
-import '../../../data/auth_store.dart';
+import '../bindings/auth_binding.dart';
+import '../view_models/register_view_model.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.viewModel});
+
+  /// Injected from the route factory; defaults to the production controller.
+  final RegisterViewModel? viewModel;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -24,9 +28,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  String _selectedRole = 'Mahasiswa';
+  late final RegisterViewModel _viewModel =
+      widget.viewModel ?? AuthBinding.registerController();
   bool _obscurePassword = true;
-  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -38,35 +42,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+    if (!_formKey.currentState!.validate() || _viewModel.isSubmitting) return;
 
-    setState(() => _isSubmitting = true);
-    try {
-      final role = _selectedRole == 'Admin' ? 'admin' : 'student';
-      final user = await AuthStore.instance.register(
-        name: _nameController.text.trim(),
-        identityNumber: _identityController.text.trim(),
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-        role: role,
-      );
+    final role = await _viewModel.submit(
+      name: _nameController.text,
+      identityNumber: _identityController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
 
-      if (!mounted) return;
-      Get.offAllNamed(
-        user.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome,
-      );
-    } catch (error) {
+    if (!mounted) return;
+    if (role == null) {
       Get.snackbar(
         'Registrasi Gagal',
-        error.toString(),
+        _viewModel.errorMessage ?? 'Registrasi gagal',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColors.error,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
       );
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      return;
     }
+    Get.offAllNamed(
+      role == 'admin' ? AppRoutes.adminDashboard : AppRoutes.studentHome,
+    );
   }
 
   @override
@@ -215,43 +214,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       },
                     ),
 
-                    const SizedBox(height: 20),
-                    _buildLabel('Daftar Sebagai'),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: _selectedRole,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.group_outlined),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Mahasiswa',
-                          child: Text('Mahasiswa'),
-                        ),
-                        DropdownMenuItem(value: 'Admin', child: Text('Admin')),
-                      ],
-                      onChanged: (value) {
-                        if (value == null) return;
-
-                        setState(() {
-                          _selectedRole = value;
-                        });
-                      },
-                    ),
-
                     const SizedBox(height: 28),
-                    ElevatedButton(
-                      onPressed: _isSubmitting ? null : _register,
-                      child: _isSubmitting
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Daftar Akun'),
+                    ListenableBuilder(
+                      listenable: _viewModel,
+                      builder: (context, _) => ElevatedButton(
+                        onPressed: _viewModel.isSubmitting ? null : _register,
+                        child: _viewModel.isSubmitting
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Daftar Akun'),
+                      ),
                     ),
 
                     const SizedBox(height: 20),

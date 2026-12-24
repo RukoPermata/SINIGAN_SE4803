@@ -9,6 +9,7 @@ import 'data/auth_store.dart';
 import 'data/mock_data_store.dart';
 import 'data/repositories/session_repository.dart';
 import 'features/admin/screens/admin_dashboard_screen.dart';
+import 'features/auth/bindings/auth_binding.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/register_screen.dart';
 import 'features/student/screens/student_home_screen.dart';
@@ -93,8 +94,15 @@ class SiniGanApp extends StatelessWidget {
       initialRoute: initialRoute,
       initialBinding: InitialBinding(),
       getPages: [
-        GetPage(name: AppRoutes.login, page: () => const LoginScreen()),
-        GetPage(name: AppRoutes.register, page: () => const RegisterScreen()),
+        GetPage(
+          name: AppRoutes.login,
+          page: () => LoginScreen(viewModel: AuthBinding.loginController()),
+        ),
+        GetPage(
+          name: AppRoutes.register,
+          page: () =>
+              RegisterScreen(viewModel: AuthBinding.registerController()),
+        ),
         GetPage(
           name: AppRoutes.studentHome,
           page: () => const StudentHomeScreen(),
