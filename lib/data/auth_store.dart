@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:get/get.dart';
@@ -7,15 +8,22 @@ import '../models/user_profile.dart';
 import 'api_client.dart';
 import 'api_ports.dart';
 import 'mock_data_store.dart';
+import 'repositories/session_repository.dart';
 
 class AuthStore extends GetxController {
   AuthStore._internal() {
     registerProductionServices();
     if (Get.find<AuthApi>() is ApiClientAuthApi) {
       ApiClient.instance.onTokensRefreshed = (access, refresh) async {
+        final session = ApiClient.instance.sessionGeneration;
+        await _persistTokens(
+          access: access,
+          refresh: refresh,
+          session: session,
+        );
+        if (!SessionRepository.isCurrent(session)) return;
         accessToken = access;
         refreshToken = refresh;
-        await _persistTokens();
       };
     }
   }
@@ -156,13 +164,24 @@ class AuthStore extends GetxController {
   }
 
   Future<void> logout() async {
-    if (isAuthenticatedWithServer) {
-      await _api.logout(refreshToken ?? '');
-    }
+    final hadServerSession = isAuthenticatedWithServer;
+    final capturedAccess = accessToken;
+    final capturedRefresh = refreshToken;
+
+    // Invalidate locally before any remote call so in-flight work is discarded.
     ApiClient.instance.clearTokens();
     currentUser = null;
     accessToken = null;
     refreshToken = null;
+    update();
+    SessionRepository.invalidateScopes();
+    if (hadServerSession) {
+      unawaited(
+        _api
+            .logout(capturedRefresh ?? '', accessToken: capturedAccess)
+            .catchError((_) {}),
+      );
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kAccessToken);
@@ -170,7 +189,6 @@ class AuthStore extends GetxController {
       await prefs.remove(_kUserProfile);
     } catch (_) {}
     await MockDataStore.instance.clear();
-    update();
   }
 
   Future<void> _applyAuthResponse(Map<String, dynamic> data) async {
@@ -185,14 +203,23 @@ class AuthStore extends GetxController {
     await _persistUser();
   }
 
-  Future<void> _persistTokens() async {
+  Future<void> _persistTokens({
+    String? access,
+    String? refresh,
+    int? session,
+  }) async {
+    final origin = session ?? ApiClient.instance.sessionGeneration;
+    final accessValue = access ?? accessToken;
+    final refreshValue = refresh ?? refreshToken;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (accessToken != null) {
-        await prefs.setString(_kAccessToken, accessToken!);
+      if (!SessionRepository.isCurrent(origin)) return;
+      if (accessValue != null) {
+        await prefs.setString(_kAccessToken, accessValue);
       }
-      if (refreshToken != null) {
-        await prefs.setString(_kRefreshToken, refreshToken!);
+      if (!SessionRepository.isCurrent(origin)) return;
+      if (refreshValue != null) {
+        await prefs.setString(_kRefreshToken, refreshValue);
       }
     } catch (_) {}
   }

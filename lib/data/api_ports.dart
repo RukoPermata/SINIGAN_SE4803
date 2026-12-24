@@ -19,7 +19,7 @@ abstract class AuthApi {
     required String password,
     required String role,
   });
-  Future<void> logout(String? refreshToken);
+  Future<void> logout(String? refreshToken, {String? accessToken});
   Future<UserProfile> getMe();
   Future<UserProfile> updatePreferences(bool notificationsEnabled);
 }
@@ -98,7 +98,8 @@ class ApiClientAuthApi implements AuthApi {
   );
 
   @override
-  Future<void> logout(String? refreshToken) => _c.logout(refreshToken);
+  Future<void> logout(String? refreshToken, {String? accessToken}) =>
+      _c.logout(refreshToken, accessToken: accessToken);
 
   @override
   Future<UserProfile> getMe() => _c.getMe();

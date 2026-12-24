@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../api_client.dart';
 
 export '../api_client.dart' show SessionSuperseded;
@@ -11,4 +13,9 @@ class SessionRepository {
 
   static bool isCurrent(int generation) =>
       ApiClient.instance.sessionGeneration == generation;
+
+  /// Called when a session ends so protected routes/controllers are disposed.
+  static VoidCallback? onInvalidated;
+
+  static void invalidateScopes() => onInvalidated?.call();
 }

@@ -151,6 +151,7 @@ class ApiClient extends GetConnect {
         // Persist before any replay so a crash cannot keep the old credential.
         await onTokensRefreshed!(newAccess, newRefresh);
       }
+      if (_sessionGeneration != session) return false;
       return true;
     } catch (_) {
       // Outage keeps the credential usable; revocation simply fails the call.
@@ -192,7 +193,8 @@ class ApiClient extends GetConnect {
     );
   }
 
-  Future<void> logout(String? refreshToken) => _transport.logout(refreshToken);
+  Future<void> logout(String? refreshToken, {String? accessToken}) =>
+      _transport.logout(refreshToken, accessToken: accessToken);
 
   Future<UserProfile> getMe() {
     return _withRefresh(

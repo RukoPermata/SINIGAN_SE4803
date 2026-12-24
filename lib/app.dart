@@ -7,6 +7,7 @@ import 'bootstrap.dart';
 import 'data/api_ports.dart';
 import 'data/auth_store.dart';
 import 'data/mock_data_store.dart';
+import 'data/repositories/session_repository.dart';
 import 'features/admin/screens/admin_dashboard_screen.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/register_screen.dart';
@@ -19,6 +20,11 @@ class InitialBinding extends Bindings {
   void dependencies() {
     Get.put<AuthStore>(AuthStore.instance, permanent: true);
     Get.put<MockDataStore>(MockDataStore.instance, permanent: true);
+    SessionRepository.onInvalidated = () {
+      final navigator = Get.key.currentState;
+      if (navigator == null || !navigator.mounted) return;
+      if (Get.currentRoute != AppRoutes.login) Get.offAllNamed(AppRoutes.login);
+    };
   }
 }
 

@@ -97,8 +97,8 @@ class ApiTransport {
   }
 
   /// Best-effort logout using the captured credential. Never refreshes.
-  Future<void> logout(String? refreshToken) async {
-    final token = session().accessToken;
+  Future<void> logout(String? refreshToken, {String? accessToken}) async {
+    final token = accessToken ?? session().accessToken;
     try {
       await _send(
         method: 'POST',
