@@ -27,8 +27,8 @@ class SiniGanApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final initialRoute = AuthStore.instance.isLoggedIn
         ? (AuthStore.instance.isAdmin
-            ? AppRoutes.adminDashboard
-            : AppRoutes.studentHome)
+              ? AppRoutes.adminDashboard
+              : AppRoutes.studentHome)
         : AppRoutes.login;
 
     return GetMaterialApp(
@@ -38,14 +38,8 @@ class SiniGanApp extends StatelessWidget {
       initialRoute: initialRoute,
       initialBinding: InitialBinding(),
       getPages: [
-        GetPage(
-          name: AppRoutes.login,
-          page: () => const LoginScreen(),
-        ),
-        GetPage(
-          name: AppRoutes.register,
-          page: () => const RegisterScreen(),
-        ),
+        GetPage(name: AppRoutes.login, page: () => const LoginScreen()),
+        GetPage(name: AppRoutes.register, page: () => const RegisterScreen()),
         GetPage(
           name: AppRoutes.studentHome,
           page: () => const StudentHomeScreen(),

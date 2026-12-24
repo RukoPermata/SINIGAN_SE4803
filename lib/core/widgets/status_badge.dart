@@ -5,11 +5,7 @@ import '../theme/app_colors.dart';
 /// Widget lencana status sederhana untuk menampilkan status peminjaman
 /// atau status keaktifan ruangan dengan warna yang mudah dipahami.
 class StatusBadge extends StatelessWidget {
-  const StatusBadge({
-    super.key,
-    required this.status,
-    this.customLabel,
-  });
+  const StatusBadge({super.key, required this.status, this.customLabel});
 
   /// Nilai status: 'pending', 'approved', 'rejected', 'active', 'inactive'
   final String status;
@@ -28,8 +24,11 @@ class StatusBadge extends StatelessWidget {
       case 'tersedia':
         textColor = AppColors.success;
         bgColor = AppColors.successLight;
-        label = customLabel ??
-            (status == 'active' ? 'Active' : (status == 'tersedia' ? 'Available' : 'Approved'));
+        label =
+            customLabel ??
+            (status == 'active'
+                ? 'Active'
+                : (status == 'tersedia' ? 'Available' : 'Approved'));
         break;
 
       case 'pending':

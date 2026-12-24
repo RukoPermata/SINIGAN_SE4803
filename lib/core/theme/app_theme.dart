@@ -81,10 +81,7 @@ class AppTheme {
               color: AppColors.primary,
             );
           }
-          return const TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          );
+          return const TextStyle(fontSize: 12, color: AppColors.textSecondary);
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {

@@ -64,10 +64,10 @@ class MockDataStore extends GetxController {
         _decodeList(prefs.getString(_kBookings), Booking.fromJson) ?? [];
     _regularSchedules =
         _decodeList(prefs.getString(_kSchedules), RegularSchedule.fromJson) ??
-            [];
+        [];
     _blackoutPeriods =
         _decodeList(prefs.getString(_kBlackouts), BlackoutPeriod.fromJson) ??
-            [];
+        [];
 
     update();
   }
@@ -97,9 +97,7 @@ class MockDataStore extends GetxController {
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw) as List<dynamic>;
-      return decoded
-          .map((e) => fromJson(e as Map<String, dynamic>))
-          .toList();
+      return decoded.map((e) => fromJson(e as Map<String, dynamic>)).toList();
     } catch (_) {
       return null;
     }
@@ -232,14 +230,17 @@ class MockDataStore extends GetxController {
     update();
     _save();
     if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.createRoom(room).then((created) {
-        final idx = _rooms.indexWhere((r) => r.id == room.id);
-        if (idx != -1) {
-          _rooms[idx] = created;
-          update();
-          _save();
-        }
-      }).catchError((_) {});
+      ApiClient.instance
+          .createRoom(room)
+          .then((created) {
+            final idx = _rooms.indexWhere((r) => r.id == room.id);
+            if (idx != -1) {
+              _rooms[idx] = created;
+              update();
+              _save();
+            }
+          })
+          .catchError((_) {});
     }
   }
 
@@ -295,14 +296,19 @@ class MockDataStore extends GetxController {
     update();
     _save();
     if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.createSchedule(schedule).then((created) {
-        final idx = _regularSchedules.indexWhere((s) => s.id == schedule.id);
-        if (idx != -1) {
-          _regularSchedules[idx] = created;
-          update();
-          _save();
-        }
-      }).catchError((_) {});
+      ApiClient.instance
+          .createSchedule(schedule)
+          .then((created) {
+            final idx = _regularSchedules.indexWhere(
+              (s) => s.id == schedule.id,
+            );
+            if (idx != -1) {
+              _regularSchedules[idx] = created;
+              update();
+              _save();
+            }
+          })
+          .catchError((_) {});
     }
   }
 
@@ -363,14 +369,17 @@ class MockDataStore extends GetxController {
     update();
     _save();
     if (AuthStore.instance.isAuthenticatedWithServer) {
-      ApiClient.instance.createBlackout(period).then((created) {
-        final idx = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
-        if (idx != -1) {
-          _blackoutPeriods[idx] = created;
-          update();
-          _save();
-        }
-      }).catchError((_) {});
+      ApiClient.instance
+          .createBlackout(period)
+          .then((created) {
+            final idx = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
+            if (idx != -1) {
+              _blackoutPeriods[idx] = created;
+              update();
+              _save();
+            }
+          })
+          .catchError((_) {});
     }
   }
 
@@ -458,7 +467,9 @@ class MockDataStore extends GetxController {
 
     // Bentrok peminjaman yang sudah disetujui?
     final clashWithBooking = _bookings.any((b) {
-      if (b.roomId != roomId || b.status != BookingStatus.approved) return false;
+      if (b.roomId != roomId || b.status != BookingStatus.approved) {
+        return false;
+      }
       if (b.date.year != date.year ||
           b.date.month != date.month ||
           b.date.day != date.day) {
@@ -545,8 +556,9 @@ class MockDataStore extends GetxController {
     final index = _bookings.indexWhere((b) => b.id == bookingId);
     if (index != -1) {
       final current = _bookings[index];
-      final cleanReason =
-          reason.trim().isEmpty ? 'Tidak memenuhi ketentuan' : reason.trim();
+      final cleanReason = reason.trim().isEmpty
+          ? 'Tidak memenuhi ketentuan'
+          : reason.trim();
       _bookings[index] = current.copyWith(
         status: BookingStatus.rejected,
         rejectionReason: cleanReason,
@@ -605,8 +617,9 @@ class MockDataStore extends GetxController {
   }
 
   Future<void> markAllNotificationsRead() async {
-    _notifications =
-        _notifications.map((n) => n.copyWith(isRead: true)).toList();
+    _notifications = _notifications
+        .map((n) => n.copyWith(isRead: true))
+        .toList();
     _unreadNotificationCount = 0;
     update();
     if (AuthStore.instance.isAuthenticatedWithServer) {

@@ -37,7 +37,7 @@ class ApiClient extends GetConnect {
   String? _accessToken;
   String? _refreshToken;
   Future<void> Function(String accessToken, String refreshToken)?
-      onTokensRefreshed;
+  onTokensRefreshed;
 
   void setTokens({String? accessToken, String? refreshToken}) {
     _accessToken = accessToken;
@@ -150,10 +150,7 @@ class ApiClient extends GetConnect {
 
   Future<UserProfile> getMe() async {
     final res = await _withRefresh(() => get('/auth/me'));
-    return _unwrap(
-      res,
-      (b) => UserProfile.fromJson(b as Map<String, dynamic>),
-    );
+    return _unwrap(res, (b) => UserProfile.fromJson(b as Map<String, dynamic>));
   }
 
   Future<UserProfile> updatePreferences(bool notificationsEnabled) async {
@@ -162,10 +159,7 @@ class ApiClient extends GetConnect {
         'notificationsEnabled': notificationsEnabled,
       }),
     );
-    return _unwrap(
-      res,
-      (b) => UserProfile.fromJson(b as Map<String, dynamic>),
-    );
+    return _unwrap(res, (b) => UserProfile.fromJson(b as Map<String, dynamic>));
   }
 
   // ==========================================
@@ -448,7 +442,7 @@ class ApiClient extends GetConnect {
   // ==========================================
 
   Future<({List<AppNotification> items, int unreadCount})>
-      getNotifications() async {
+  getNotifications() async {
     final res = await _withRefresh(() => get('/notifications'));
     return _unwrap(res, (b) {
       final map = b as Map<String, dynamic>;
