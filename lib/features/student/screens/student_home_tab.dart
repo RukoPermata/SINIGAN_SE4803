@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_logo.dart';
-import '../../../data/mock_data_store.dart';
 import '../../../models/room.dart';
 import '../../shared/app_navigation.dart';
 import 'room_detail_screen.dart';
+import 'student_home_controller.dart';
 
 /// Isi tab "Home" mahasiswa (FR-02): sapaan, banner, filter lantai, dan
 /// kartu-kartu ruangan yang bisa dibuka ke detail.
+///
+/// Semua keputusan (lantai aktif, daftar ruangan) ada di
+/// [StudentHomeTabController]; widget hanya merender hasilnya.
 class StudentHomeTab extends StatefulWidget {
   const StudentHomeTab({super.key});
 
@@ -18,39 +22,32 @@ class StudentHomeTab extends StatefulWidget {
 }
 
 class _StudentHomeTabState extends State<StudentHomeTab> {
-  final List<String> _floors = [
-    'All Floors',
-    'Floor 1',
-    'Floor 2',
-    'Floor 3',
-    'Floor 7',
-    'Floor 11',
-  ];
+  late final StudentHomeTabController _controller;
 
-  String _selectedFloor = 'All Floors';
+  @override
+  void initState() {
+    super.initState();
+    _controller = StudentHomeTabController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   void _openCatalog() => AppShellScope.of(context).selectTab('Explore');
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<MockDataStore>(
-      init: MockDataStore.instance,
-      builder: (_) => _buildContent(),
+    return GetBuilder<StudentHomeTabController>(
+      init: _controller,
+      builder: (controller) => _buildContent(controller),
     );
   }
 
-  Widget _buildContent() {
-    final allRooms = MockDataStore.instance.rooms;
-
-    final rooms = allRooms.where((room) {
-      if (!room.isActive) return false;
-
-      if (_selectedFloor == 'All Floors') return true;
-
-      final floor = int.tryParse(_selectedFloor.replaceAll('Floor ', ''));
-
-      return room.floor == floor;
-    }).toList();
+  Widget _buildContent(StudentHomeTabController controller) {
+    final rooms = controller.rooms;
 
     return SafeArea(
       child: CustomScrollView(
@@ -71,7 +68,7 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
                   onTap: _openCatalog,
                 ),
                 const SizedBox(height: 14),
-                _buildFloorFilters(),
+                _buildFloorFilters(controller),
                 const SizedBox(height: 18),
                 SizedBox(
                   height: 285,
@@ -85,8 +82,12 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
                           itemBuilder: (context, index) {
                             return InkWell(
                               borderRadius: BorderRadius.circular(20),
-                              onTap: () => Get.to(
-                                () => RoomDetailScreen(room: rooms[index]),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      RoomDetailScreen(room: rooms[index]),
+                                ),
                               ),
                               child: _buildRoomCard(rooms[index]),
                             );
@@ -118,21 +119,25 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
-                  letterSpacing: 0.3,
                 ),
               ),
               Text(
                 'Campus Room Booking',
-                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ],
           ),
         ),
         Container(
-          padding: const EdgeInsets.all(4),
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: AppColors.lavender,
             borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(
+            Icons.notifications_none_rounded,
+            color: AppColors.primary,
           ),
         ),
       ],
@@ -140,26 +145,14 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
   }
 
   Widget _buildGreeting() {
-    return const Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text('Halo, Mahasiswa!', style: AppTextStyles.pageTitle),
+        const SizedBox(height: 6),
         Text(
-          'Good Morning,',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-        ),
-        SizedBox(height: 4),
-        Text(
-          'Raka Pratama 👋',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        SizedBox(height: 6),
-        Text(
-          'Ready to book your perfect study space?',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          'Temukan ruangan yang pas untuk kegiatanmu hari ini.',
+          style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
         ),
       ],
     );
@@ -167,62 +160,53 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
 
   Widget _buildReservationBanner() {
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.primary,
+        gradient: const LinearGradient(
+          colors: [AppColors.primary, AppColors.primaryDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pesan Ruangan',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Pilih ruangan, atur jadwal, lalu ajukan peminjaman dalam hitungan detik.',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
             ),
-            child: const Text(
-              'CAMPUS MADE EASY',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Your Next Great Idea\nStarts Here.',
-            style: TextStyle(
+            child: const Icon(
+              Icons.event_available_rounded,
               color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              height: 1.25,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Find and reserve the best rooms for your '
-            'next collaboration or study session.',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.85),
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _openCatalog,
-              icon: const Icon(Icons.search_rounded, size: 19),
-              label: const Text('Find a Room Now'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.primary,
-                minimumSize: const Size.fromHeight(48),
-              ),
+              size: 30,
             ),
           ),
         ],
@@ -237,198 +221,106 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
   }) {
     return Row(
       children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ),
+        Expanded(child: Text(title, style: AppTextStyles.sectionTitle)),
         TextButton(onPressed: onTap, child: Text(action)),
       ],
     );
   }
 
-  Widget _buildFloorFilters() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: _floors.map((floor) {
-          final selected = floor == _selectedFloor;
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(floor),
-              selected: selected,
-              onSelected: (_) {
-                setState(() {
-                  _selectedFloor = floor;
-                });
-              },
-              showCheckmark: false,
-              selectedColor: AppColors.primary,
-              backgroundColor: Colors.white,
-              labelStyle: TextStyle(
-                color: selected ? Colors.white : AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-              side: BorderSide(
-                color: selected ? AppColors.primary : AppColors.border,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
+  Widget _buildFloorFilters(StudentHomeTabController controller) {
+    final selected = controller.selectedFloor;
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: controller.floorLabels.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final label = controller.floorLabels[index];
+          final isSelected =
+              (label == 'All Floors' && selected == null) ||
+              (label != 'All Floors' && controller.selectedFloorLabel == label);
+          return ChoiceChip(
+            label: Text(label),
+            selected: isSelected,
+            onSelected: (_) => controller.selectFloor(label),
+            selectedColor: AppColors.primary,
+            labelStyle: TextStyle(
+              color: isSelected ? Colors.white : AppColors.textPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
+            backgroundColor: AppColors.surface,
+            side: BorderSide(
+              color: isSelected ? AppColors.primary : AppColors.border,
+            ),
+            showCheckmark: false,
           );
-        }).toList(),
+        },
       ),
     );
   }
 
   Widget _buildRoomCard(Room room) {
-    return SizedBox(
-      width: 245,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                Image.network(
-                  room.imageUrl,
-                  width: double.infinity,
-                  height: 145,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      height: 145,
-                      color: AppColors.lavender,
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.meeting_room_outlined,
-                        size: 42,
-                        color: AppColors.primary,
-                      ),
-                    );
-                  },
-                ),
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'Floor ${room.floor}',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+    return Container(
+      width: 220,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 110,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.lavender,
+              borderRadius: BorderRadius.circular(16),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      room.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      room.building,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.people_outline,
-                          size: 16,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${room.capacity} people',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const Spacer(),
-                        const Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 18,
-                          color: AppColors.primary,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.meeting_room_outlined,
+              size: 42,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            room.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.cardTitle,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${room.building} • Lantai ${room.floor}',
+            style: AppTextStyles.caption,
+          ),
+          const Spacer(),
+          Row(
+            children: [
+              const Icon(
+                Icons.people_outline_rounded,
+                size: 16,
+                color: AppColors.textSecondary,
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 4),
+              Text('${room.capacity} orang', style: AppTextStyles.caption),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildEmptyRooms() {
-    return Container(
-      width: double.infinity,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Padding(
-        padding: EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.search_off_rounded,
-              size: 40,
-              color: AppColors.textSecondary,
-            ),
-            SizedBox(height: 8),
-            Text(
-              'No rooms found on this floor.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ],
-        ),
+    return Center(
+      child: Text(
+        'Belum ada ruangan aktif di lantai ini.',
+        style: AppTextStyles.caption,
       ),
     );
   }
@@ -437,36 +329,19 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.lavender.withValues(alpha: 0.55),
+        color: AppColors.lavender,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Icon(Icons.lightbulb_outline_rounded, color: AppColors.primary),
-          SizedBox(width: 12),
+          const Icon(Icons.lightbulb_outline_rounded, color: AppColors.primary),
+          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Quick Tip',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Reserve your room in advance to get '
-                  'the best available study space.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+            child: Text(
+              'Tip: ajukan peminjaman minimal 1 hari sebelum pemakaian ruangan.',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
         ],
