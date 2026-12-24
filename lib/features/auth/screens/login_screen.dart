@@ -56,7 +56,6 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-
   void _openRegister() {
     Get.toNamed(AppRoutes.register);
   }
@@ -240,4 +239,3 @@ class _FieldLabel extends StatelessWidget {
     );
   }
 }
-

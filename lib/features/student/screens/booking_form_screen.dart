@@ -98,8 +98,12 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       return;
     }
 
-    if (!MockDataStore.instance
-        .isSlotAvailable(widget.room.id, _date, startMin, endMin)) {
+    if (!MockDataStore.instance.isSlotAvailable(
+      widget.room.id,
+      _date,
+      startMin,
+      endMin,
+    )) {
       _showError(
         'The selected time overlaps with a class, another booking, '
         'or a blackout period.',
@@ -318,7 +322,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                 ),
               ),
             ),
-            const Icon(Icons.keyboard_arrow_down, size: 20, color: AppColors.textSecondary),
+            const Icon(
+              Icons.keyboard_arrow_down,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
           ],
         ),
       ),

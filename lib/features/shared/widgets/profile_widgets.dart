@@ -79,8 +79,10 @@ class ProfileIdentityCard extends StatelessWidget {
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
           ),
           const SizedBox(height: 22),
           const Divider(color: AppColors.border),
@@ -232,8 +234,10 @@ class ProfileMenuTile extends StatelessWidget {
                   color: AppColors.textSecondary,
                 ),
               ),
-        trailing:
-            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+        trailing: const Icon(
+          Icons.chevron_right,
+          color: AppColors.textSecondary,
+        ),
       ),
     );
   }

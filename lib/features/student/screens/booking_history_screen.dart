@@ -30,14 +30,15 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
         init: MockDataStore.instance,
         builder: (store) {
           final currentNim = AuthStore.instance.currentUser?.identityNumber;
-          final all = (currentNim != null && currentNim.isNotEmpty
-                  ? store.bookingsForUser(currentNim)
-                  : store.bookings.toList())
-            ..sort((a, b) {
-              final ad = a.createdAt ?? a.date;
-              final bd = b.createdAt ?? b.date;
-              return bd.compareTo(ad);
-            });
+          final all =
+              (currentNim != null && currentNim.isNotEmpty
+                    ? store.bookingsForUser(currentNim)
+                    : store.bookings.toList())
+                ..sort((a, b) {
+                  final ad = a.createdAt ?? a.date;
+                  final bd = b.createdAt ?? b.date;
+                  return bd.compareTo(ad);
+                });
 
           final bookings = _filter == 'All'
               ? all
@@ -54,7 +55,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                         child: ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                           itemCount: bookings.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 12),
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 12),
                           itemBuilder: (context, index) {
                             final booking = bookings[index];
                             return _buildBookingCard(booking);
@@ -140,8 +142,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      size: 14, color: AppColors.textSecondary),
+                  const Icon(
+                    Icons.calendar_today_outlined,
+                    size: 14,
+                    color: AppColors.textSecondary,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     DateTimeUtils.formatDate(booking.date),
@@ -151,7 +156,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Icon(Icons.schedule, size: 14, color: AppColors.textSecondary),
+                  const Icon(
+                    Icons.schedule,
+                    size: 14,
+                    color: AppColors.textSecondary,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     '${booking.startTime} - ${booking.endTime}',
@@ -185,8 +194,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.cancel_outlined,
-                          size: 15, color: AppColors.error),
+                      const Icon(
+                        Icons.cancel_outlined,
+                        size: 15,
+                        color: AppColors.error,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -253,7 +265,10 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               _detailRow('Building', booking.building),
               _detailRow('Date', DateTimeUtils.formatDateLong(booking.date)),
               _detailRow('Time', '${booking.startTime} - ${booking.endTime}'),
-              _detailRow('Requester', '${booking.userName} (${booking.userNim})'),
+              _detailRow(
+                'Requester',
+                '${booking.userName} (${booking.userNim})',
+              ),
               _detailRow('Purpose', booking.purpose),
               if (booking.status == BookingStatus.rejected &&
                   booking.rejectionReason != null)

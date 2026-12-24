@@ -158,8 +158,9 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _currentIndex = 0;
-  late final List<NavDestination> _destinations =
-      AppNavigation.forRole(widget.role);
+  late final List<NavDestination> _destinations = AppNavigation.forRole(
+    widget.role,
+  );
 
   void _selectIndex(int index) {
     if (index < 0 || index >= _destinations.length || index == _currentIndex) {
@@ -263,8 +264,9 @@ class BottomNav extends StatelessWidget {
                         item.label,
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: isSelected
                               ? AppColors.primary
                               : AppColors.textSecondary,
