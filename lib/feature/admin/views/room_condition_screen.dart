@@ -3,36 +3,33 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../config/theme/app_colors.dart';
+import '../../../../config/theme/app_colors.dart';
 import '../../shared/data/mock_data_store.dart';
 import '../../shared/data/models/booking.dart';
 import 'widgets/condition_inspection_card.dart';
 import 'room_condition_detail_screen.dart';
 
 /// Layar utama antrean pemeriksaan kondisi ruangan (Triage Queue).
-class RoomConditionScreen extends StatefulWidget {
+class RoomConditionScreen extends StatelessWidget {
   const RoomConditionScreen({super.key});
 
-  @override
-  State<RoomConditionScreen> createState() => _RoomConditionScreenState();
-}
-
-class _RoomConditionScreenState extends State<RoomConditionScreen> {
-  final Set<String> _verifiedIds = {};
-
-  void _openDetail(Booking booking) async {
-    final result = await Navigator.push<bool>(
+  void _openDetail(BuildContext context, Booking booking) {
+    Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => RoomConditionDetailScreen(booking: booking),
       ),
     );
+  }
 
-    if (result == true && mounted) {
-      setState(() {
-        _verifiedIds.add(booking.id);
-      });
-    }
+  bool _isEligibleForInspection(Booking booking) {
+    final hasPhotos =
+        (booking.beforePhotoUrl?.isNotEmpty ?? false) ||
+        (booking.afterPhotoUrl?.isNotEmpty ?? false);
+    final alreadyInspected = booking.inspectionStatus.toLowerCase() != 'pending';
+    return booking.status == BookingStatus.approved ||
+        hasPhotos ||
+        alreadyInspected;
   }
 
   @override
@@ -40,14 +37,16 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
     return GetBuilder<MockDataStore>(
       init: MockDataStore.instance,
       builder: (store) {
-        final allBookings = store.bookings;
-
-        final pendingReview = allBookings
-            .where((b) => !_verifiedIds.contains(b.id))
+        final eligibleBookings = store.bookings
+            .where(_isEligibleForInspection)
             .toList();
 
-        final completedReview = allBookings
-            .where((b) => _verifiedIds.contains(b.id))
+        final pendingReview = eligibleBookings
+            .where((b) => b.inspectionStatus.toLowerCase() == 'pending')
+            .toList();
+
+        final completedReview = eligibleBookings
+            .where((b) => b.inspectionStatus.toLowerCase() != 'pending')
             .toList();
 
         return DefaultTabController(
@@ -69,13 +68,16 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
             body: TabBarView(
               children: [
                 _buildBookingList(
+                  context: context,
+                  store: store,
                   items: pendingReview,
-                  isCompleted: false,
-                  emptyMessage: 'No room sessions need verification right now.',
+                  emptyMessage:
+                      'No room sessions need verification right now.',
                 ),
                 _buildBookingList(
+                  context: context,
+                  store: store,
                   items: completedReview,
-                  isCompleted: true,
                   emptyMessage: 'No verified booking sessions yet.',
                 ),
               ],
@@ -87,49 +89,67 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
   }
 
   Widget _buildBookingList({
+    required BuildContext context,
+    required MockDataStore store,
     required List<Booking> items,
-    required bool isCompleted,
     required String emptyMessage,
   }) {
     if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.fact_check_outlined,
-                size: 48,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                emptyMessage,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
+      return RefreshIndicator(
+        onRefresh: store.syncFromServer,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(
+              height: 360,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.fact_check_outlined,
+                        size: 48,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        emptyMessage,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: items.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 14),
-      itemBuilder: (context, index) {
-        final booking = items[index];
-        return ConditionInspectionCard(
-          booking: booking,
-          isCompleted: isCompleted,
-          onTap: () => _openDetail(booking),
-        );
-      },
+    return RefreshIndicator(
+      onRefresh: store.syncFromServer,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: items.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 14),
+        itemBuilder: (context, index) {
+          final booking = items[index];
+          final targetLayout =
+              store.getRoomById(booking.roomId)?.targetLayout ?? 'Standard';
+          return ConditionInspectionCard(
+            booking: booking,
+            targetLayout: targetLayout,
+            onTap: () => _openDetail(context, booking),
+          );
+        },
+      ),
     );
   }
 }

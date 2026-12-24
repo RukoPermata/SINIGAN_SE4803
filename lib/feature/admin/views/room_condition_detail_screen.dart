@@ -2,12 +2,13 @@
 
 import 'package:flutter/material.dart';
 
-import '../../../config/theme/app_colors.dart';
-import '../../../core/helpers/date_time_utils.dart';
-import '../../../core/resource/widgets/status_badge.dart';
+import '../../../../config/theme/app_colors.dart';
+import '../../../../core/helpers/date_time_utils.dart';
+import '../../../../core/resource/widgets/status_badge.dart';
 import '../../shared/data/mock_data_store.dart';
 import '../../shared/data/repositories/session_repository.dart';
 import '../../shared/data/models/booking.dart';
+import 'widgets/condition_inspection_card.dart';
 
 /// Layar rincian pemeriksaan kondisi ruangan & evaluasi model Computer Vision
 class RoomConditionDetailScreen extends StatefulWidget {
@@ -60,13 +61,25 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final predicted = booking.predictedLayout ?? 'Standard';
-    const target = 'Standard';
-    final confidence = (booking.cvConfidence ?? 0.94) * 100;
-    final isMatching = predicted.toLowerCase() == target.toLowerCase();
+    final targetLayout =
+        MockDataStore.instance.getRoomById(booking.roomId)?.targetLayout ??
+        'Standard';
+    final evaluation = CvLayoutEvaluator.evaluate(
+      predictedLayout: booking.predictedLayout,
+      cvConfidence: booking.cvConfidence,
+      targetLayout: targetLayout,
+    );
+    final predictedLabel = evaluation.hasPrediction
+        ? booking.predictedLayout!.trim()
+        : 'Not analyzed yet';
+    final confidenceLabel = evaluation.hasPrediction
+        ? '${((booking.cvConfidence ?? 0.0) * 100).toStringAsFixed(1)}%'
+        : '-';
 
     return Scaffold(
-      appBar: AppBar(title: Text('Inspection ${booking.roomName}')),
+      appBar: AppBar(
+        title: Text('Inspection ${booking.roomName}'),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -76,7 +89,16 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
             const SizedBox(height: 20),
             _buildPhotoComparisonSection(),
             const SizedBox(height: 20),
-            _buildCvMetricsCard(predicted, target, confidence, isMatching),
+            _buildCvMetricsCard(
+              predicted: predictedLabel,
+              target: targetLayout,
+              confidence: confidenceLabel,
+              evaluation: evaluation,
+            ),
+            if (booking.inspectionStatus.toLowerCase() != 'pending') ...[
+              const SizedBox(height: 16),
+              _buildInspectionRecordCard(),
+            ],
             const SizedBox(height: 28),
             _buildActionButtons(),
           ],
@@ -111,10 +133,7 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.lavender,
                   borderRadius: BorderRadius.circular(8),
@@ -132,23 +151,17 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Pemohon: ${booking.userName} (${booking.userNim})',
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
+            'Requester: ${booking.userName} (${booking.userNim})',
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 4),
           Text(
-            'Waktu: ${DateTimeUtils.formatDate(booking.date)} • ${booking.startTime} - ${booking.endTime}',
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
+            'Schedule: ${DateTimeUtils.formatDate(booking.date)} • ${booking.startTime} - ${booking.endTime}',
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 4),
           Text(
-            'Tujuan: ${booking.purpose}',
+            'Purpose: ${booking.purpose}',
             style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
           ),
         ],
@@ -221,17 +234,11 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -271,19 +278,27 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
     );
   }
 
-  Widget _buildCvMetricsCard(
-    String predicted,
-    String target,
-    double confidence,
-    bool isMatching,
-  ) {
+  Widget _buildCvMetricsCard({
+    required String predicted,
+    required String target,
+    required String confidence,
+    required ({
+      bool hasPrediction,
+      bool autoSupported,
+      bool isMatching,
+      String badgeStatus,
+      String badgeLabel,
+      String summaryText,
+      String noteText,
+    }) evaluation,
+  }) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isMatching
+          color: evaluation.isMatching
               ? AppColors.success.withValues(alpha: 0.3)
               : AppColors.warning.withValues(alpha: 0.3),
         ),
@@ -305,21 +320,21 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
               ),
               const SizedBox(width: 8),
               StatusBadge(
-                status: isMatching ? 'approved' : 'pending',
-                customLabel: isMatching ? 'Layout Matches' : 'Needs Review',
+                status: evaluation.badgeStatus,
+                customLabel: evaluation.badgeLabel,
               ),
             ],
           ),
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 12),
-          _buildRow('Inference Model', 'MobileNetV3 Layout Classifier'),
+          _buildRow('Inference Model', 'MobileNetV3-Small (Binary)'),
           const SizedBox(height: 6),
-          _buildRow('Detected Layout', predicted),
+          _buildRow('Detected Condition', predicted),
           const SizedBox(height: 6),
           _buildRow('Target Layout', target),
           const SizedBox(height: 6),
-          _buildRow('Confidence Score', '${confidence.toStringAsFixed(1)}%'),
+          _buildRow('Confidence Score', confidence),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(10),
@@ -328,14 +343,62 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              isMatching
-                  ? 'Note: The desk and chair layout matches the standard classroom configuration.'
-                  : 'Note: A change in desk or chair positions was detected versus the room target layout.',
+              evaluation.noteText,
               style: const TextStyle(
                 fontSize: 11,
                 color: AppColors.textSecondary,
                 height: 1.4,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInspectionRecordCard() {
+    final isVerified = booking.inspectionStatus.toLowerCase() == 'verified';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isVerified ? AppColors.successLight : AppColors.errorLight,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isVerified ? Icons.verified_outlined : Icons.flag_outlined,
+            size: 18,
+            color: isVerified ? AppColors.success : AppColors.error,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isVerified
+                      ? 'Current Status: Verified'
+                      : 'Current Status: Flagged',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isVerified ? AppColors.success : AppColors.error,
+                  ),
+                ),
+                if (booking.inspectionNotes != null &&
+                    booking.inspectionNotes!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    booking.inspectionNotes!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],
@@ -351,12 +414,15 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
           label,
           style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
       ],
