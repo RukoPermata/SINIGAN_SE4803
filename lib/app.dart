@@ -1,35 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'core/routes/app_routes.dart';
-import 'core/theme/app_theme.dart';
-import 'bootstrap.dart';
-import 'data/api_ports.dart';
-import 'data/auth_store.dart';
-import 'data/mock_data_store.dart';
-import 'data/repositories/session_repository.dart';
-import 'features/admin/bindings/room_binding.dart';
-import 'features/admin/screens/admin_dashboard_screen.dart';
-import 'features/auth/bindings/auth_binding.dart';
-import 'features/auth/screens/login_screen.dart';
-import 'features/auth/screens/register_screen.dart';
-import 'features/student/screens/student_home_screen.dart';
-
-/// Binding awal untuk mendaftarkan store data pada container dependensi GetX,
-/// sehingga dapat diakses dari mana pun melalui `Get.find` atau `GetBuilder`.
-class InitialBinding extends Bindings {
-  @override
-  void dependencies() {
-    Get.put<AuthStore>(AuthStore.instance, permanent: true);
-    Get.put<MockDataStore>(MockDataStore.instance, permanent: true);
-    RoomBinding.register();
-    SessionRepository.onInvalidated = () {
-      final navigator = Get.key.currentState;
-      if (navigator == null || !navigator.mounted) return;
-      if (Get.currentRoute != AppRoutes.login) Get.offAllNamed(AppRoutes.login);
-    };
-  }
-}
+import 'config/routes/app_pages.dart';
+import 'config/routes/app_routes.dart';
+import 'config/theme/app_theme.dart';
+import 'core/resource/bootstrap.dart';
+import 'core/resource/dependency_injection.dart';
+import 'feature/auth/controllers/auth_store.dart';
+import 'feature/auth/data/auth_service.dart';
+import 'feature/shared/data/api_ports.dart';
 
 class SiniGanApp extends StatelessWidget {
   /// One key per app instance so each mount owns its own navigator.
@@ -37,14 +16,14 @@ class SiniGanApp extends StatelessWidget {
       GlobalKey<NavigatorState>(debugLabel: 'sini_gan');
   const SiniGanApp({
     super.key,
-    this.authApi = const ApiClientAuthApi(),
-    this.dataApi = const ApiClientDataApi(),
+    this.authApi,
+    this.dataApi,
     this.loadStores = true,
     this.preloaded = false,
   });
 
-  final AuthApi authApi;
-  final DataApi dataApi;
+  final AuthApi? authApi;
+  final DataApi? dataApi;
 
   /// False for widget tests that mount the app synchronously.
   final bool loadStores;
@@ -94,26 +73,8 @@ class SiniGanApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       initialRoute: initialRoute,
-      initialBinding: InitialBinding(),
-      getPages: [
-        GetPage(
-          name: AppRoutes.login,
-          page: () => LoginScreen(viewModel: AuthBinding.loginController()),
-        ),
-        GetPage(
-          name: AppRoutes.register,
-          page: () =>
-              RegisterScreen(viewModel: AuthBinding.registerController()),
-        ),
-        GetPage(
-          name: AppRoutes.studentHome,
-          page: () => const StudentHomeScreen(),
-        ),
-        GetPage(
-          name: AppRoutes.adminDashboard,
-          page: () => const AdminDashboardScreen(),
-        ),
-      ],
+      initialBinding: DependencyInjection(),
+      getPages: AppPages.pages,
     );
   }
 }

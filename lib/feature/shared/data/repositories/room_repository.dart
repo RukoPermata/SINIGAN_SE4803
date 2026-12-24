@@ -1,0 +1,289 @@
+import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
+
+import '../../../../config/network/api_transport.dart';
+import '../../../auth/controllers/auth_store.dart';
+import '../models/room.dart';
+import '../services/room_service.dart';
+import 'session_repository.dart';
+
+/// Event published after a confirmed room mutation.
+class RoomChange {
+  const RoomChange({this.deletedId, this.changed});
+
+  /// Set when a room was confirmed deleted.
+  final String? deletedId;
+
+  /// Set when a room was confirmed created, edited or toggled.
+  final Room? changed;
+}
+
+/// Single owner of the room cache and every room write.
+///
+/// Dependent owners (e.g. schedule filters) subscribe with [watch] to reconcile
+/// when a room is deleted or changed.
+class RoomRepository extends GetxController {
+  RoomRepository._internal();
+
+  static RoomRepository? _instance;
+
+  static RoomRepository get instance {
+    if (Get.isRegistered<RoomRepository>()) {
+      return Get.find<RoomRepository>();
+    }
+    final repository = _instance ??= RoomRepository._internal();
+    Get.put<RoomRepository>(repository, permanent: true);
+    return repository;
+  }
+
+  final List<Room> _rooms = [];
+  final List<void Function(RoomChange)> _watchers = [];
+  final Set<String> _deletedIds = {};
+  final Map<String, Room> _touched = {};
+
+  /// Called after every confirmed mutation so the store can persist the cache.
+  VoidCallback? onRoomsChanged;
+
+  /// Bumped on every confirmed mutation so stale server lists can be merged.
+  int revision = 0;
+
+  RoomApi get _api => Get.find<RoomApi>();
+
+  /// True on the network adapter; fakes run fully offline.
+  bool get _remote => _api is RemoteApi;
+
+  List<Room> get rooms => List.unmodifiable(_rooms);
+
+  int get activeCount => _rooms.where((r) => r.isActive).length;
+
+  Room? getRoomById(String id) {
+    try {
+      return _rooms.firstWhere((r) => r.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Subscribes a dependent owner to room changes.
+  void watch(void Function(RoomChange) watcher) => _watchers.add(watcher);
+
+  void unwatch(void Function(RoomChange) watcher) => _watchers.remove(watcher);
+
+  /// Replaces the cache from local disk or a test seed (no event published).
+  void setAll(List<Room> rooms) {
+    _rooms
+      ..clear()
+      ..addAll(rooms);
+    _deletedIds.clear();
+    _touched.clear();
+    update();
+  }
+
+  /// Clears the cache on session end without publishing events.
+  void reset() {
+    _rooms.clear();
+    _deletedIds.clear();
+    _touched.clear();
+    update();
+  }
+
+  /// Replaces the cache with a server list captured at [since].
+  ///
+  /// If a confirmed mutation landed while the list was in flight, local
+  /// deletions and touched rooms win so an older list never resurrects a
+  /// deleted room or drops a confirmed change.
+  void replaceFromServer(List<Room> rooms, {required int since}) {
+    if (revision == since) {
+      _rooms
+        ..clear()
+        ..addAll(rooms);
+    } else {
+      final merged = <Room>[];
+      for (final room in rooms) {
+        if (_deletedIds.contains(room.id)) continue;
+        merged.add(_touched[room.id] ?? room);
+      }
+      for (final room in _touched.values) {
+        if (!merged.any((m) => m.id == room.id)) merged.add(room);
+      }
+      _rooms
+        ..clear()
+        ..addAll(merged);
+    }
+    _deletedIds.clear();
+    _touched.clear();
+    update();
+  }
+
+  void _publish(RoomChange change) {
+    revision++;
+    update();
+    onRoomsChanged?.call();
+    for (final watcher in List.of(_watchers)) {
+      watcher(change);
+    }
+  }
+
+  /// Menambah ruangan baru setelah server mengonfirmasi (ID dari server).
+  ///
+  /// A refused create (validation/conflict/auth) rethrows and invents no row.
+  /// A lost response rereads the room list and adopts the created room once,
+  /// otherwise rethrows so the form can keep the input for retry.
+  Future<void> addRoom(Room room) async {
+    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+      _rooms.add(room);
+      _touched[room.id] = room;
+      _publish(RoomChange(changed: room));
+      return;
+    }
+    final session = SessionRepository.generation;
+    Room? created;
+    try {
+      created = await _api.createRoom(room);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final rooms = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final r in rooms) {
+        final known = _rooms.any((c) => c.id == r.id);
+        if (!known &&
+            r.name == room.name &&
+            r.building == room.building &&
+            r.floor == room.floor &&
+            r.capacity == room.capacity) {
+          created = r;
+          break;
+        }
+      }
+      if (created == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    _rooms.add(created);
+    _touched[created.id] = created;
+    _publish(RoomChange(changed: created));
+  }
+
+  /// Memperbarui ruangan setelah server mengonfirmasi.
+  ///
+  /// A refused edit rethrows and keeps the old row. A lost response rereads
+  /// the list: only an exact match of the requested fields is adopted, never
+  /// a blind resend.
+  Future<void> updateRoom(Room room) async {
+    final index = _rooms.indexWhere((r) => r.id == room.id);
+    if (index == -1) return;
+    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+      _rooms[index] = room;
+      _touched[room.id] = room;
+      _publish(RoomChange(changed: room));
+      return;
+    }
+    final session = SessionRepository.generation;
+    Room? saved;
+    try {
+      saved = await _api.updateRoom(room);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final rooms = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final r in rooms) {
+        if (r.id == room.id && _sameRoomFields(r, room)) {
+          saved = r;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _rooms.indexWhere((r) => r.id == saved!.id);
+    if (idx == -1) return;
+    _rooms[idx] = saved;
+    _touched[saved.id] = saved;
+    _publish(RoomChange(changed: saved));
+  }
+
+  /// Mengubah status aktif/nonaktif ruangan setelah server mengonfirmasi.
+  ///
+  /// A lost response rereads the list and only applies the toggle when the
+  /// server shows the desired state; the toggle request is never repeated.
+  Future<void> toggleRoomStatus(String roomId, {bool? isActive}) async {
+    final index = _rooms.indexWhere((r) => r.id == roomId);
+    if (index == -1) return;
+    final current = _rooms[index];
+    final desired = isActive ?? !current.isActive;
+    if (current.isActive == desired) return;
+    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+      final updated = current.copyWith(isActive: desired);
+      _rooms[index] = updated;
+      _touched[roomId] = updated;
+      _publish(RoomChange(changed: updated));
+      return;
+    }
+    final session = SessionRepository.generation;
+    Room? saved;
+    try {
+      saved = await _api.toggleRoomStatus(roomId);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final rooms = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final r in rooms) {
+        if (r.id == roomId && r.isActive == desired) {
+          saved = r;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _rooms.indexWhere((r) => r.id == roomId);
+    if (idx == -1) return;
+    _rooms[idx] = saved;
+    _touched[roomId] = saved;
+    _publish(RoomChange(changed: saved));
+  }
+
+  /// Menghapus ruangan dari master data setelah server mengonfirmasi.
+  ///
+  /// A refused deletion (e.g. 409 conflict) rethrows and keeps local rows. A
+  /// lost response rereads the room list to confirm absence before dropping
+  /// the room; cascaded classes and room closures are owned by the store.
+  Future<void> deleteRoom(String roomId) async {
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      final session = SessionRepository.generation;
+      try {
+        await _api.deleteRoom(roomId);
+      } on ApiException catch (error) {
+        if (_isWriteRefusal(error)) rethrow;
+        if (error.kind != ApiErrorKind.notFound) {
+          // Response was lost or failed: reread before assuming absence.
+          final rooms = await _api.getRooms();
+          if (!SessionRepository.isCurrent(session)) return;
+          if (rooms.any((r) => r.id == roomId)) rethrow;
+        }
+      }
+      if (!SessionRepository.isCurrent(session)) return;
+    }
+    _rooms.removeWhere((r) => r.id == roomId);
+    _deletedIds.add(roomId);
+    _touched.remove(roomId);
+    _publish(RoomChange(deletedId: roomId));
+  }
+
+  static bool _isWriteRefusal(ApiException error) =>
+      error.kind == ApiErrorKind.conflict ||
+      error.kind == ApiErrorKind.validation ||
+      error.kind == ApiErrorKind.authentication ||
+      error.kind == ApiErrorKind.forbidden;
+
+  static bool _sameRoomFields(Room a, Room b) =>
+      a.name == b.name &&
+      a.building == b.building &&
+      a.floor == b.floor &&
+      a.capacity == b.capacity &&
+      a.isActive == b.isActive &&
+      a.targetLayout == b.targetLayout &&
+      a.description == b.description &&
+      a.locationNotes == b.locationNotes &&
+      a.imageUrl == b.imageUrl &&
+      a.facilities.join(',') == b.facilities.join(',');
+}
