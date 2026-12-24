@@ -30,6 +30,7 @@ class AdminDashboardScreen extends StatefulWidget {
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
+
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   /// Index tab yang sedang aktif.
   int _currentIndex = 0;
@@ -41,11 +42,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Future<void> _openBookingDetail(Booking booking) async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => BookingReviewScreen(
-          booking: booking,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => BookingReviewScreen(booking: booking)),
     );
   }
 
@@ -75,10 +72,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _handleBack();
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: _currentIndex,
-          children: pages,
-        ),
+        body: IndexedStack(index: _currentIndex, children: pages),
         bottomNavigationBar: BottomNav(
           destinations: destinations,
           currentIndex: _currentIndex,
@@ -119,21 +113,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           final totalBookings = bookings.length;
 
           final pendingBookings = bookings
-              .where(
-                (booking) => booking.status == BookingStatus.pending,
-              )
+              .where((booking) => booking.status == BookingStatus.pending)
               .toList();
 
           final approvedBookings = bookings
-              .where(
-                (booking) => booking.status == BookingStatus.approved,
-              )
+              .where((booking) => booking.status == BookingStatus.approved)
               .toList();
 
           final rejectedBookings = bookings
-              .where(
-                (booking) => booking.status == BookingStatus.rejected,
-              )
+              .where((booking) => booking.status == BookingStatus.rejected)
               .toList();
 
           return _buildDashboardContent(
@@ -168,9 +156,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           rejectedBookings: rejectedBookings.length,
         ),
         const SizedBox(height: 28),
-        _buildPendingHeader(
-          pendingCount: pendingBookings.length,
-        ),
+        _buildPendingHeader(pendingCount: pendingBookings.length),
         const SizedBox(height: 12),
         if (recentPendingBookings.isEmpty)
           _buildNoPendingBooking()
@@ -190,16 +176,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Welcome, Admin',
-          style: AppTextStyles.pageTitle,
-        ),
+        Text('Welcome, Admin', style: AppTextStyles.pageTitle),
         const SizedBox(height: 8),
         Text(
           'Monitor and manage campus room booking activity.',
-          style: AppTextStyles.body.copyWith(
-            color: AppColors.textSecondary,
-          ),
+          style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
         ),
       ],
     );
@@ -253,22 +234,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   /// Header bagian permohonan yang masih menunggu.
-  Widget _buildPendingHeader({
-    required int pendingCount,
-  }) {
+  Widget _buildPendingHeader({required int pendingCount}) {
     return Row(
       children: [
         const Expanded(
-          child: Text(
-            'Pending Requests',
-            style: AppTextStyles.sectionTitle,
-          ),
+          child: Text('Pending Requests', style: AppTextStyles.sectionTitle),
         ),
         TextButton(
           onPressed: _openBookingRequests,
-          child: Text(
-            'View All${pendingCount > 0 ? ' ($pendingCount)' : ''}',
-          ),
+          child: Text('View All${pendingCount > 0 ? ' ($pendingCount)' : ''}'),
         ),
       ],
     );
@@ -307,7 +281,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
     );
   }
-
 }
 
 /// Widget kartu metrik dashboard.
@@ -340,11 +313,7 @@ class _MetricCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-            icon,
-            color: color,
-            size: 28,
-          ),
+              Icon(icon, color: color, size: 28),
               SizedBox(width: 16),
               Text(
                 title,
@@ -375,4 +344,3 @@ class _MetricCard extends StatelessWidget {
     );
   }
 }
-

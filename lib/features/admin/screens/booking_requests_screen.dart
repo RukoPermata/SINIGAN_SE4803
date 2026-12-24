@@ -22,6 +22,7 @@ class BookingRequestsScreen extends StatefulWidget {
   @override
   State<BookingRequestsScreen> createState() => _BookingRequestsScreenState();
 }
+
 class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
   /// Mengambil data booking dari satu sumber data global.
   final MockDataStore _dataStore = MockDataStore.instance;
@@ -31,38 +32,38 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
 
   /// Menghasilkan daftar booking berdasarkan status yang dipilih.
 
-List<Booking> _filterBookings(List<Booking> bookings) {
-  final filteredBookings = _selectedStatus == null
-      ? List<Booking>.from(bookings)
-      : bookings
-          .where((booking) => booking.status == _selectedStatus)
-          .toList();
+  List<Booking> _filterBookings(List<Booking> bookings) {
+    final filteredBookings = _selectedStatus == null
+        ? List<Booking>.from(bookings)
+        : bookings
+              .where((booking) => booking.status == _selectedStatus)
+              .toList();
 
-  filteredBookings.sort((first, second) {
-    final firstIsPending = first.status == BookingStatus.pending;
-    final secondIsPending = second.status == BookingStatus.pending;
+    filteredBookings.sort((first, second) {
+      final firstIsPending = first.status == BookingStatus.pending;
+      final secondIsPending = second.status == BookingStatus.pending;
 
-    // Booking pending selalu lebih dahulu.
-    if (firstIsPending && !secondIsPending) {
-      return -1;
-    }
+      // Booking pending selalu lebih dahulu.
+      if (firstIsPending && !secondIsPending) {
+        return -1;
+      }
 
-    if (!firstIsPending && secondIsPending) {
-      return 1;
-    }
+      if (!firstIsPending && secondIsPending) {
+        return 1;
+      }
 
-    // Jika status sama, booking terbaru ditampilkan lebih dahulu.
-    final firstDate =
-        first.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      // Jika status sama, booking terbaru ditampilkan lebih dahulu.
+      final firstDate =
+          first.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 
-    final secondDate =
-        second.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final secondDate =
+          second.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 
-    return secondDate.compareTo(firstDate);
-  });
+      return secondDate.compareTo(firstDate);
+    });
 
-  return filteredBookings;
-}
+    return filteredBookings;
+  }
 
   /// Mengubah status filter yang dipilih.
   void _selectFilter(BookingStatus? status) {
@@ -71,16 +72,11 @@ List<Booking> _filterBookings(List<Booking> bookings) {
     });
   }
 
-
   /// BookingReviewScreen dibuka kalau kartu ditekan
   Future<void> _openBookingDetail(Booking booking) async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => BookingReviewScreen(
-          booking: booking,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => BookingReviewScreen(booking: booking)),
     );
   }
 
@@ -120,9 +116,7 @@ List<Booking> _filterBookings(List<Booking> bookings) {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
       child: Text(
         'Review and manage room booking requests.',
-        style: AppTextStyles.body.copyWith(
-          color: AppColors.textSecondary,
-        ),
+        style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
       ),
     );
   }
@@ -135,10 +129,7 @@ List<Booking> _filterBookings(List<Booking> bookings) {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         children: [
-          _buildFilterChip(
-            label: 'All',
-            status: null,
-          ),
+          _buildFilterChip(label: 'All', status: null),
           const SizedBox(width: 8),
           _buildFilterChip(
             label: BookingStatus.pending.label,
@@ -177,12 +168,8 @@ List<Booking> _filterBookings(List<Booking> bookings) {
         color: isSelected ? AppColors.primary : AppColors.border,
       ),
       labelStyle: TextStyle(
-        color: isSelected
-            ? AppColors.primary
-            : AppColors.textSecondary,
-        fontWeight: isSelected
-            ? FontWeight.w700
-            : FontWeight.w500,
+        color: isSelected ? AppColors.primary : AppColors.textSecondary,
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
       ),
     );
   }

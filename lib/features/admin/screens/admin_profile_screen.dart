@@ -67,8 +67,10 @@ class AdminProfileScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   const Text(
                     'Manage your account and preferences.',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 28),
                   ProfileIdentityCard(
@@ -117,7 +119,9 @@ class AdminProfileScreen extends StatelessWidget {
                     child: Text(
                       'SINI-GAN • Campus Room Booking',
                       style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 11),
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                 ],

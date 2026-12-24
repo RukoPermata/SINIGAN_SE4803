@@ -15,10 +15,7 @@ import '../../../models/booking.dart';
 /// - Menyetujui permohonan.
 /// - Menolak permohonan dengan alasan wajib.
 class BookingReviewScreen extends StatefulWidget {
-  const BookingReviewScreen({
-    super.key,
-    required this.booking,
-  });
+  const BookingReviewScreen({super.key, required this.booking});
 
   /// Data booking yang sedang ditinjau.
   final Booking booking;
@@ -38,9 +35,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Request Detail'),
-      ),
+      appBar: AppBar(title: const Text('Request Detail')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -84,10 +79,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           ),
           const SizedBox(width: 12),
           const Expanded(
-            child: Text(
-              'Request Status',
-              style: AppTextStyles.cardTitle,
-            ),
+            child: Text('Request Status', style: AppTextStyles.cardTitle),
           ),
           StatusBadge(
             status: widget.booking.status.value,
@@ -104,14 +96,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       title: 'Applicant Information',
       icon: Icons.person_outline,
       children: [
-        _DetailRow(
-          label: 'Name',
-          value: widget.booking.userName,
-        ),
-        _DetailRow(
-          label: 'Student ID',
-          value: widget.booking.userNim,
-        ),
+        _DetailRow(label: 'Name', value: widget.booking.userName),
+        _DetailRow(label: 'Student ID', value: widget.booking.userNim),
       ],
     );
   }
@@ -122,22 +108,15 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       title: 'Booking Information',
       icon: Icons.meeting_room_outlined,
       children: [
-        _DetailRow(
-          label: 'Room',
-          value: widget.booking.roomName,
-        ),
-        _DetailRow(
-          label: 'Building',
-          value: widget.booking.building,
-        ),
+        _DetailRow(label: 'Room', value: widget.booking.roomName),
+        _DetailRow(label: 'Building', value: widget.booking.building),
         _DetailRow(
           label: 'Date',
           value: DateTimeUtils.formatDateLong(widget.booking.date),
         ),
         _DetailRow(
           label: 'Time',
-          value:
-              '${widget.booking.startTime} - ${widget.booking.endTime}',
+          value: '${widget.booking.startTime} - ${widget.booking.endTime}',
         ),
       ],
     );
@@ -148,12 +127,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     return _ReviewSection(
       title: 'Purpose',
       icon: Icons.description_outlined,
-      children: [
-        Text(
-          widget.booking.purpose,
-          style: AppTextStyles.body,
-        ),
-      ],
+      children: [Text(widget.booking.purpose, style: AppTextStyles.body)],
     );
   }
 
@@ -165,9 +139,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       children: [
         Text(
           widget.booking.rejectionReason!,
-          style: AppTextStyles.body.copyWith(
-            color: AppColors.error,
-          ),
+          style: AppTextStyles.body.copyWith(color: AppColors.error),
         ),
       ],
     );
@@ -188,9 +160,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         child: Text(
           'This request has already been processed.',
           textAlign: TextAlign.center,
-          style: AppTextStyles.body.copyWith(
-            color: AppColors.textSecondary,
-          ),
+          style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
         ),
       );
     }
@@ -233,36 +203,34 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Approve Request?'),
-          content: const Text(
-            'This request will be marked as approved.',
-          ),
+          content: const Text('This request will be marked as approved.'),
           actions: [
-  SizedBox(
-    width: double.infinity,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ElevatedButton(
-          onPressed: () {
-            Navigator.pop(dialogContext, true);
-          },
-          child: const Text('Approve'),
-        ),
-        Center(
-          child: TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext, false);
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
+            SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext, true);
+                    },
+                    child: const Text('Approve'),
+                  ),
+                  Center(
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext, false);
+                      },
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: const Text('Cancel'),
-          ),
-        ),
-      ],
-    ),
-  ),
-],
+          ],
         );
       },
     );
@@ -278,9 +246,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Request approved successfully.'),
-      ),
+      const SnackBar(content: Text('Request approved successfully.')),
     );
 
     Navigator.pop(context, true);
@@ -297,19 +263,14 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       return;
     }
 
-    _dataStore.rejectBooking(
-      widget.booking.id,
-      reason,
-    );
+    _dataStore.rejectBooking(widget.booking.id, reason);
 
     if (!mounted) {
       return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Request rejected successfully.'),
-      ),
+      const SnackBar(content: Text('Request rejected successfully.')),
     );
 
     Navigator.pop(context, true);
@@ -372,10 +333,7 @@ class _RejectReasonDialogState extends State<_RejectReasonDialog> {
               ElevatedButton(
                 onPressed: () {
                   if (_formKey.currentState!.validate()) {
-                    Navigator.pop(
-                      context,
-                      _reasonController.text.trim(),
-                    );
+                    Navigator.pop(context, _reasonController.text.trim());
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -429,16 +387,9 @@ class _ReviewSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                icon,
-                color: AppColors.primary,
-                size: 22,
-              ),
+              Icon(icon, color: AppColors.primary, size: 22),
               const SizedBox(width: 8),
-              Text(
-                title,
-                style: AppTextStyles.cardTitle,
-              ),
+              Text(title, style: AppTextStyles.cardTitle),
             ],
           ),
           const SizedBox(height: 14),
@@ -451,10 +402,7 @@ class _ReviewSection extends StatelessWidget {
 
 //buat detail booking.
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-  });
+  const _DetailRow({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -466,20 +414,12 @@ class _DetailRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 80,
-            child: Text(
-              label,
-              style: AppTextStyles.caption,
-            ),
-          ),
+          SizedBox(width: 80, child: Text(label, style: AppTextStyles.caption)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               value,
-              style: AppTextStyles.body.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
         ],

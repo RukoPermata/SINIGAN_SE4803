@@ -10,10 +10,7 @@ import '../../../models/booking.dart';
 
 /// Layar rincian pemeriksaan kondisi ruangan & evaluasi model Computer Vision
 class RoomConditionDetailScreen extends StatelessWidget {
-  const RoomConditionDetailScreen({
-    super.key,
-    required this.booking,
-  });
+  const RoomConditionDetailScreen({super.key, required this.booking});
 
   final Booking booking;
 
@@ -46,9 +43,7 @@ class RoomConditionDetailScreen extends StatelessWidget {
     final isMatching = predicted.toLowerCase() == target.toLowerCase();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Inspection ${booking.roomName}'),
-      ),
+      appBar: AppBar(title: Text('Inspection ${booking.roomName}')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -93,7 +88,10 @@ class RoomConditionDetailScreen extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.lavender,
                   borderRadius: BorderRadius.circular(8),
@@ -112,12 +110,18 @@ class RoomConditionDetailScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'Pemohon: ${booking.userName} (${booking.userNim})',
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             'Waktu: ${DateTimeUtils.formatDate(booking.date)} • ${booking.startTime} - ${booking.endTime}',
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -194,11 +198,17 @@ class RoomConditionDetailScreen extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -314,8 +324,18 @@ class RoomConditionDetailScreen extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-        Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
       ],
     );
   }
