@@ -4,11 +4,14 @@ import 'package:get/get.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/mock_data_store.dart';
 import '../widgets/room_card.dart';
+import 'room_catalog_controller.dart';
 import 'room_detail_screen.dart';
 
 /// Katalog & pencarian ruangan kampus untuk mahasiswa (FR-03).
 /// Mendukung pencarian instan nama/gedung/fasilitas, filter lantai & kapasitas,
 /// serta indikator status ketersediaan tiap ruangan.
+///
+/// Semua penyaringan ada di [RoomCatalogController]; layar ini hanya merender.
 class RoomCatalogScreen extends StatefulWidget {
   const RoomCatalogScreen({super.key});
 
@@ -17,141 +20,121 @@ class RoomCatalogScreen extends StatefulWidget {
 }
 
 class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  late final RoomCatalogController _controller;
 
-  String _query = '';
-  int? _floor; // null = semua lantai
-  int _minCapacity = 0;
-
-  static const Map<String, int> _capacityOptions = {
-    'Any size': 0,
-    '≥ 20 people': 20,
-    '≥ 40 people': 40,
-    '≥ 60 people': 60,
-  };
+  @override
+  void initState() {
+    super.initState();
+    _controller = RoomCatalogController();
+  }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    return GetBuilder<MockDataStore>(
+      init: MockDataStore.instance,
+      builder: (_) => GetBuilder<RoomCatalogController>(
+        init: _controller,
+        builder: (controller) => _buildBody(controller),
+      ),
+    );
+  }
+
+  Widget _buildBody(RoomCatalogController controller) {
+    final rooms = controller.rooms;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Room Catalog'),
         automaticallyImplyLeading: false,
       ),
-      body: GetBuilder<MockDataStore>(
-        init: MockDataStore.instance,
-        builder: (store) {
-          final floors = store.rooms.map((r) => r.floor).toSet().toList()
-            ..sort();
-
-          final rooms = store.rooms.where((r) {
-            if (_floor != null && r.floor != _floor) return false;
-            if (r.capacity < _minCapacity) return false;
-            if (_query.isNotEmpty) {
-              final q = _query.toLowerCase();
-              final matches = r.name.toLowerCase().contains(q) ||
-                  r.building.toLowerCase().contains(q) ||
-                  r.facilities.any((f) => f.toLowerCase().contains(q));
-              if (!matches) return false;
-            }
-            return true;
-          }).toList()
-            ..sort((a, b) {
-              if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
-              return a.name.compareTo(b.name);
-            });
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: _buildSearchBar(),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: _buildSearchBar(controller),
+          ),
+          _buildFloorFilters(controller),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: _buildCapacityDropdown(controller),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: Text(
+              '${rooms.length} rooms found',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
               ),
-              _buildFloorFilters(floors),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: _buildCapacityDropdown(),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                child: Text(
-                  '${rooms.length} rooms found',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
+            ),
+          ),
+          Expanded(
+            child: rooms.isEmpty
+                ? _buildEmpty(controller)
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    itemCount: rooms.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final room = rooms[index];
+                      return RoomCard(
+                        room: room,
+                        onTap: () => Get.to(() => RoomDetailScreen(room: room)),
+                      );
+                    },
                   ),
-                ),
-              ),
-              Expanded(
-                child: rooms.isEmpty
-                    ? _buildEmpty()
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                        itemCount: rooms.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final room = rooms[index];
-                          return RoomCard(
-                            room: room,
-                            onTap: () =>
-                                Get.to(() => RoomDetailScreen(room: room)),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildSearchBar() {
+  Widget _buildSearchBar(RoomCatalogController controller) {
     return TextField(
-      controller: _searchController,
-      onChanged: (value) => setState(() => _query = value.trim()),
+      controller: controller.searchController,
+      onChanged: controller.setQuery,
       decoration: InputDecoration(
         hintText: 'Search room name, building, or facility...',
         prefixIcon: const Icon(Icons.search, size: 20),
-        suffixIcon: _searchController.text.isNotEmpty
+        suffixIcon: controller.searchController.text.isNotEmpty
             ? IconButton(
                 icon: const Icon(Icons.clear, size: 18),
-                onPressed: () {
-                  setState(() {
-                    _searchController.clear();
-                    _query = '';
-                  });
-                },
+                onPressed: controller.clearQuery,
               )
             : null,
       ),
     );
   }
 
-  Widget _buildFloorFilters(List<int> floors) {
+  Widget _buildFloorFilters(RoomCatalogController controller) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
         children: [
-          _buildFloorChip(label: 'All Floors', value: null),
-          for (final floor in floors) ...[
+          _buildFloorChip(controller, label: 'All Floors', value: null),
+          for (final floor in controller.floors) ...[
             const SizedBox(width: 8),
-            _buildFloorChip(label: 'Floor $floor', value: floor),
+            _buildFloorChip(controller, label: 'Floor $floor', value: floor),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildFloorChip({required String label, required int? value}) {
-    final selected = _floor == value;
+  Widget _buildFloorChip(
+    RoomCatalogController controller, {
+    required String label,
+    required int? value,
+  }) {
+    final selected = controller.floor == value;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
@@ -163,15 +146,13 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
         fontWeight: FontWeight.w600,
         color: selected ? Colors.white : AppColors.textSecondary,
       ),
-      side: BorderSide(
-        color: selected ? AppColors.primary : AppColors.border,
-      ),
+      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      onSelected: (_) => setState(() => _floor = value),
+      onSelected: (_) => controller.setFloor(value),
     );
   }
 
-  Widget _buildCapacityDropdown() {
+  Widget _buildCapacityDropdown(RoomCatalogController controller) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
@@ -181,15 +162,19 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<int>(
-          value: _minCapacity,
+          value: controller.minCapacity,
           isExpanded: true,
-          icon: const Icon(Icons.groups_outlined, size: 20, color: AppColors.primary),
+          icon: const Icon(
+            Icons.groups_outlined,
+            size: 20,
+            color: AppColors.primary,
+          ),
           style: const TextStyle(
             fontSize: 13,
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w500,
           ),
-          items: _capacityOptions.entries
+          items: RoomCatalogController.capacityOptions.entries
               .map(
                 (e) => DropdownMenuItem<int>(
                   value: e.value,
@@ -197,13 +182,13 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
                 ),
               )
               .toList(),
-          onChanged: (value) => setState(() => _minCapacity = value ?? 0),
+          onChanged: (value) => controller.setMinCapacity(value ?? 0),
         ),
       ),
     );
   }
 
-  Widget _buildEmpty() {
+  Widget _buildEmpty(RoomCatalogController controller) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -228,14 +213,7 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  _searchController.clear();
-                  _query = '';
-                  _floor = null;
-                  _minCapacity = 0;
-                });
-              },
+              onPressed: controller.resetFilters,
               child: const Text('Reset Search'),
             ),
           ],
