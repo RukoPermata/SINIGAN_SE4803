@@ -6,24 +6,47 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/mock_data_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../../../models/booking.dart';
 
 /// Layar rincian pemeriksaan kondisi ruangan & evaluasi model Computer Vision
-class RoomConditionDetailScreen extends StatelessWidget {
+class RoomConditionDetailScreen extends StatefulWidget {
   const RoomConditionDetailScreen({super.key, required this.booking});
 
   final Booking booking;
 
-  void _submitDecision(BuildContext context, bool isApproved) {
+  @override
+  State<RoomConditionDetailScreen> createState() =>
+      _RoomConditionDetailScreenState();
+}
+
+class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
+  bool _submitting = false;
+
+  Booking get booking => widget.booking;
+
+  Future<void> _submitDecision(bool isApproved) async {
+    if (_submitting) return;
+    final session = SessionRepository.generation;
     final message = isApproved
         ? 'Room condition for ${booking.roomName} verified.'
         : 'A layout mismatch report for ${booking.roomName} has been recorded.';
 
-    MockDataStore.instance.inspectBooking(
-      booking.id,
-      isApproved ? 'verified' : 'flagged',
-      notes: message,
-    );
+    setState(() => _submitting = true);
+    try {
+      await MockDataStore.instance.inspectBooking(
+        booking.id,
+        isApproved ? 'verified' : 'flagged',
+        notes: message,
+      );
+    } finally {
+      if (mounted && SessionRepository.isCurrent(session)) {
+        setState(() => _submitting = false);
+      }
+    }
+
+    // Discard the completion if the screen unmounted or the session changed.
+    if (!mounted || !SessionRepository.isCurrent(session)) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -55,7 +78,7 @@ class RoomConditionDetailScreen extends StatelessWidget {
             const SizedBox(height: 20),
             _buildCvMetricsCard(predicted, target, confidence, isMatching),
             const SizedBox(height: 28),
-            _buildActionButtons(context),
+            _buildActionButtons(),
           ],
         ),
       ),
@@ -340,17 +363,17 @@ class RoomConditionDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionButtons(BuildContext context) {
+  Widget _buildActionButtons() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ElevatedButton(
-          onPressed: () => _submitDecision(context, true),
+          onPressed: _submitting ? null : () => _submitDecision(true),
           child: const Text('Mark Room Verified'),
         ),
         const SizedBox(height: 10),
         OutlinedButton(
-          onPressed: () => _submitDecision(context, false),
+          onPressed: _submitting ? null : () => _submitDecision(false),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.error,
             side: const BorderSide(color: AppColors.error),

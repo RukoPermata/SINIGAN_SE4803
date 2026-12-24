@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../data/mock_data_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../../../models/room.dart';
 import 'booking_history_screen.dart';
 
@@ -111,6 +112,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       return;
     }
 
+    final session = SessionRepository.generation;
     setState(() => _isSubmitting = true);
     try {
       await MockDataStore.instance.submitBooking(
@@ -121,7 +123,8 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
         purpose: _purposeController.text.trim(),
       );
 
-      if (!mounted) return;
+      // A completion from a superseded session must not surface as success.
+      if (!mounted || !SessionRepository.isCurrent(session)) return;
       Get.snackbar(
         'Request Submitted',
         'Your request for ${widget.room.name} is awaiting admin approval.',
@@ -133,9 +136,12 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
       Get.off(() => const BookingHistoryScreen());
     } catch (error) {
+      if (!mounted || !SessionRepository.isCurrent(session)) return;
       _showError(error.toString());
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted && SessionRepository.isCurrent(session)) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
