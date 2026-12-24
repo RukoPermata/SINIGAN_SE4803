@@ -8,9 +8,9 @@ import '../models/blackout_period.dart';
 import '../models/booking.dart';
 import '../models/regular_schedule.dart';
 import '../models/room.dart';
-import 'api_client.dart';
 import 'api_ports.dart';
 import 'auth_store.dart';
+import 'repositories/room_repository.dart';
 import 'repositories/session_repository.dart';
 
 /// Single source of truth aplikasi SINI-GAN.
@@ -21,11 +21,13 @@ import 'repositories/session_repository.dart';
 class MockDataStore extends GetxController {
   MockDataStore._internal() {
     registerProductionServices();
-    _rooms = [];
+    _roomRepository.onRoomsChanged = _save;
     _bookings = [];
     _regularSchedules = [];
     _blackoutPeriods = [];
   }
+
+  RoomRepository get _roomRepository => RoomRepository.instance;
 
   static MockDataStore? _instance;
 
@@ -38,7 +40,7 @@ class MockDataStore extends GetxController {
   /// Mengganti operasi backend (dipakai tes sebelum store disentuh).
   /// Mengosongkan seluruh data di memori tanpa menyentuh SharedPreferences.
   void clearForTest() {
-    _rooms = [];
+    _roomRepository.reset();
     _bookings = [];
     _regularSchedules = [];
     _blackoutPeriods = [];
@@ -69,7 +71,6 @@ class MockDataStore extends GetxController {
   static const String _kSchedules = 'sg_schedules';
   static const String _kBlackouts = 'sg_blackouts';
 
-  late List<Room> _rooms;
   late List<Booking> _bookings;
   late List<RegularSchedule> _regularSchedules;
   late List<BlackoutPeriod> _blackoutPeriods;
@@ -85,7 +86,9 @@ class MockDataStore extends GetxController {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
 
-    _rooms = _decodeList(prefs.getString(_kRooms), Room.fromJson) ?? [];
+    _roomRepository.setAll(
+      _decodeList(prefs.getString(_kRooms), Room.fromJson) ?? [],
+    );
     _bookings =
         _decodeList(prefs.getString(_kBookings), Booking.fromJson) ?? [];
     _regularSchedules =
@@ -100,7 +103,7 @@ class MockDataStore extends GetxController {
 
   /// Menghapus seluruh data cache lokal (dipanggil saat logout).
   Future<void> clear() async {
-    _rooms = [];
+    _roomRepository.reset();
     _bookings = [];
     _regularSchedules = [];
     _blackoutPeriods = [];
@@ -133,7 +136,9 @@ class MockDataStore extends GetxController {
   /// (misalnya saat unit test tanpa plugin) diabaikan agar aplikasi tidak crash.
   Future<void> _persist({int? session}) async {
     final origin = session ?? SessionRepository.generation;
-    final rooms = jsonEncode(_rooms.map((r) => r.toJson()).toList());
+    final rooms = jsonEncode(
+      _roomRepository.rooms.map((r) => r.toJson()).toList(),
+    );
     final bookings = jsonEncode(_bookings.map((b) => b.toJson()).toList());
     final schedules = jsonEncode(
       _regularSchedules.map((s) => s.toJson()).toList(),
@@ -164,8 +169,8 @@ class MockDataStore extends GetxController {
   // GETTERS
   // ==========================================
 
-  /// Daftar seluruh ruangan kampus
-  List<Room> get rooms => List.unmodifiable(_rooms);
+  /// Daftar seluruh ruangan kampus (dimiliki oleh [RoomRepository]).
+  List<Room> get rooms => _roomRepository.rooms;
 
   /// Daftar seluruh permohonan peminjaman
   List<Booking> get bookings => List.unmodifiable(_bookings);
@@ -188,6 +193,7 @@ class MockDataStore extends GetxController {
   Future<void> syncFromServer() async {
     if (!AuthStore.instance.isAuthenticatedWithServer) return;
     final session = SessionRepository.generation;
+    final roomRevision = _roomRepository.revision;
     isSyncing = true;
     update();
     try {
@@ -201,9 +207,24 @@ class MockDataStore extends GetxController {
       if (!SessionRepository.isCurrent(session)) return;
 
       final roomsResult = results[0] as List<Room>;
-      _rooms = roomsResult;
-      _regularSchedules = results[1] as List<RegularSchedule>;
-      _blackoutPeriods = results[2] as List<BlackoutPeriod>;
+      final staleList = _roomRepository.revision != roomRevision;
+      _roomRepository.replaceFromServer(roomsResult, since: roomRevision);
+      final schedules = results[1] as List<RegularSchedule>;
+      final blackouts = results[2] as List<BlackoutPeriod>;
+      if (staleList) {
+        // A confirmed room change landed while this list was in flight: drop
+        // rows for rooms that are now gone instead of resurrecting orphans.
+        final roomIds = _roomRepository.rooms.map((r) => r.id).toSet();
+        _regularSchedules = schedules
+            .where((s) => s.roomId.isEmpty || roomIds.contains(s.roomId))
+            .toList();
+        _blackoutPeriods = blackouts
+            .where((b) => b.roomId == null || roomIds.contains(b.roomId))
+            .toList();
+      } else {
+        _regularSchedules = schedules;
+        _blackoutPeriods = blackouts;
+      }
       _bookings = results[3] as List<Booking>;
       final notifRes =
           results[4] as ({List<AppNotification> items, int unreadCount});
@@ -237,7 +258,7 @@ class MockDataStore extends GetxController {
   }
 
   /// Jumlah ruangan yang berstatus aktif
-  int get activeRoomCount => _rooms.where((r) => r.isActive).length;
+  int get activeRoomCount => _roomRepository.activeCount;
 
   /// Seluruh peminjaman milik seorang mahasiswa berdasarkan NIM
   List<Booking> bookingsForUser(String nim) =>
@@ -248,171 +269,27 @@ class MockDataStore extends GetxController {
   // ==========================================
 
   /// Mengambil data ruangan berdasarkan ID
-  Room? getRoomById(String id) {
-    try {
-      return _rooms.firstWhere((r) => r.id == id);
-    } catch (_) {
-      return null;
-    }
-  }
+  Room? getRoomById(String id) => _roomRepository.getRoomById(id);
 
-  /// Menambah ruangan baru setelah server mengonfirmasi (ID dari server).
-  ///
-  /// A refused create (validation/conflict/auth) rethrows and invents no row.
-  /// A lost response rereads the room list and adopts the created room once,
-  /// otherwise rethrows so the form can keep the input for retry.
-  Future<void> addRoom(Room room) async {
-    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
-      _rooms.add(room);
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    Room? created;
-    try {
-      created = await _api.createRoom(room);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final rooms = await _api.getRooms();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final r in rooms) {
-        final known = _rooms.any((c) => c.id == r.id);
-        if (!known &&
-            r.name == room.name &&
-            r.building == room.building &&
-            r.floor == room.floor &&
-            r.capacity == room.capacity) {
-          created = r;
-          break;
-        }
-      }
-      if (created == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _rooms.add(created);
-    update();
-    _save();
-  }
+  /// Menambah ruangan baru setelah server mengonfirmasi (lihat [RoomRepository]).
+  Future<void> addRoom(Room room) => _roomRepository.addRoom(room);
 
-  /// Memperbarui ruangan setelah server mengonfirmasi.
-  ///
-  /// A refused edit rethrows and keeps the old row. A lost response rereads
-  /// the list: only an exact match of the requested fields is adopted, never
-  /// a blind resend.
-  Future<void> updateRoom(Room room) async {
-    final index = _rooms.indexWhere((r) => r.id == room.id);
-    if (index == -1) return;
-    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
-      _rooms[index] = room;
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    Room? saved;
-    try {
-      saved = await _api.updateRoom(room);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final rooms = await _api.getRooms();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final r in rooms) {
-        if (r.id == room.id && _sameRoomFields(r, room)) {
-          saved = r;
-          break;
-        }
-      }
-      if (saved == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    final idx = _rooms.indexWhere((r) => r.id == saved!.id);
-    if (idx == -1) return;
-    _rooms[idx] = saved;
-    update();
-    _save();
-  }
+  /// Memperbarui ruangan setelah server mengonfirmasi (lihat [RoomRepository]).
+  Future<void> updateRoom(Room room) => _roomRepository.updateRoom(room);
 
   /// Mengubah status aktif/nonaktif ruangan setelah server mengonfirmasi.
-  ///
-  /// A lost response rereads the list and only applies the toggle when the
-  /// server shows the desired state; the toggle request is never repeated.
-  Future<void> toggleRoomStatus(String roomId, {bool? isActive}) async {
-    final index = _rooms.indexWhere((r) => r.id == roomId);
-    if (index == -1) return;
-    final current = _rooms[index];
-    final desired = isActive ?? !current.isActive;
-    if (current.isActive == desired) return;
-    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
-      _rooms[index] = current.copyWith(isActive: desired);
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    Room? saved;
-    try {
-      saved = await _api.toggleRoomStatus(roomId);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final rooms = await _api.getRooms();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final r in rooms) {
-        if (r.id == roomId && r.isActive == desired) {
-          saved = r;
-          break;
-        }
-      }
-      if (saved == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    final idx = _rooms.indexWhere((r) => r.id == roomId);
-    if (idx == -1) return;
-    _rooms[idx] = saved;
-    update();
-    _save();
-  }
+  Future<void> toggleRoomStatus(String roomId, {bool? isActive}) =>
+      _roomRepository.toggleRoomStatus(roomId, isActive: isActive);
 
-  static bool _isWriteRefusal(ApiException error) =>
-      error.kind == ApiErrorKind.conflict ||
-      error.kind == ApiErrorKind.validation ||
-      error.kind == ApiErrorKind.authentication ||
-      error.kind == ApiErrorKind.forbidden;
-
-  static bool _sameRoomFields(Room a, Room b) =>
-      a.name == b.name &&
-      a.building == b.building &&
-      a.floor == b.floor &&
-      a.capacity == b.capacity &&
-      a.isActive == b.isActive &&
-      a.targetLayout == b.targetLayout &&
-      a.description == b.description &&
-      a.locationNotes == b.locationNotes &&
-      a.imageUrl == b.imageUrl &&
-      a.facilities.join(',') == b.facilities.join(',');
-
-  /// Menghapus ruangan dari master data setelah server mengonfirmasi.
-  ///
-  /// A refused deletion (e.g. 409 conflict) rethrows and keeps local rows. A
-  /// lost response rereads the room list to confirm absence before dropping
-  /// cascaded classes and room closures (global closures are never removed).
+  /// Menghapus ruangan setelah server mengonfirmasi, lalu membuang kelas dan
+  /// blackout khusus ruangan itu. Blackout global tidak pernah ikut terhapus.
   Future<void> deleteRoom(String roomId) async {
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-      final session = SessionRepository.generation;
-      try {
-        await _api.deleteRoom(roomId);
-      } on ApiException catch (error) {
-        if (_isWriteRefusal(error)) rethrow;
-        if (error.kind != ApiErrorKind.notFound) {
-          // Response was lost or failed: reread before assuming absence.
-          final rooms = await _api.getRooms();
-          if (!SessionRepository.isCurrent(session)) return;
-          if (rooms.any((r) => r.id == roomId)) rethrow;
-        }
-      }
-      if (!SessionRepository.isCurrent(session)) return;
-    }
-    _rooms.removeWhere((r) => r.id == roomId);
+    final wasPresent = _roomRepository.getRoomById(roomId) != null;
+    await _roomRepository.deleteRoom(roomId);
+    // Refused or superseded deletes keep the cache; only a confirmed removal
+    // cascades to the dependent rows.
+    final removed = wasPresent && _roomRepository.getRoomById(roomId) == null;
+    if (!removed) return;
     _regularSchedules.removeWhere((s) => s.roomId == roomId);
     _blackoutPeriods.removeWhere((bo) => bo.roomId == roomId);
     update();

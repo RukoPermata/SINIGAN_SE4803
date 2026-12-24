@@ -8,6 +8,7 @@ import 'data/api_ports.dart';
 import 'data/auth_store.dart';
 import 'data/mock_data_store.dart';
 import 'data/repositories/session_repository.dart';
+import 'features/admin/bindings/room_binding.dart';
 import 'features/admin/screens/admin_dashboard_screen.dart';
 import 'features/auth/bindings/auth_binding.dart';
 import 'features/auth/screens/login_screen.dart';
@@ -21,6 +22,7 @@ class InitialBinding extends Bindings {
   void dependencies() {
     Get.put<AuthStore>(AuthStore.instance, permanent: true);
     Get.put<MockDataStore>(MockDataStore.instance, permanent: true);
+    RoomBinding.register();
     SessionRepository.onInvalidated = () {
       final navigator = Get.key.currentState;
       if (navigator == null || !navigator.mounted) return;

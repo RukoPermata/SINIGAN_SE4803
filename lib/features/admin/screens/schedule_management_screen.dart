@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/mock_data_store.dart';
+import '../../../data/repositories/room_repository.dart';
 import '../../../models/blackout_period.dart';
 import '../../../models/regular_schedule.dart';
 import '../../../models/room.dart';
@@ -20,10 +21,30 @@ import '../../../models/room.dart';
 /// Owns the regular-schedule day/room filters and the blackout status filter
 /// plus the derived lists. Writes still go through [MockDataStore].
 class ScheduleManagementController extends GetxController {
-  ScheduleManagementController({MockDataStore? store})
-    : _store = store ?? MockDataStore.instance;
+  ScheduleManagementController({MockDataStore? store, RoomRepository? rooms})
+    : _store = store ?? MockDataStore.instance,
+      _roomRepository = rooms ?? RoomRepository.instance {
+    _roomRepository.watch(_onRoomChange);
+  }
 
   final MockDataStore _store;
+  final RoomRepository _roomRepository;
+
+  /// Reconciles dependent filters whenever a room is confirmed deleted or
+  /// changed, so an older list cannot resurrect a removed room filter.
+  void _onRoomChange(RoomChange change) {
+    final deletedId = change.deletedId;
+    if (deletedId != null && _selectedRoomFilter == deletedId) {
+      _selectedRoomFilter = null;
+    }
+    update();
+  }
+
+  @override
+  void onClose() {
+    _roomRepository.unwatch(_onRoomChange);
+    super.onClose();
+  }
 
   static const String blackoutAll = 'all';
   static const String blackoutActive = 'active';
@@ -60,7 +81,7 @@ class ScheduleManagementController extends GetxController {
 
   List<RegularSchedule> get regularSchedules => _store.regularSchedules;
   List<BlackoutPeriod> get blackoutPeriods => _store.blackoutPeriods;
-  List<Room> get rooms => _store.rooms;
+  List<Room> get rooms => _roomRepository.rooms;
 
   /// Regular schedules matching the day & room filters, Monday..Saturday then
   /// by start time.
