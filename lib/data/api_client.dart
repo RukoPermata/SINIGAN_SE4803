@@ -12,6 +12,15 @@ import 'services/transport.dart';
 export 'services/transport.dart'
     show ApiErrorKind, ApiException, SessionContext;
 
+/// Thrown when a request finishes after the signed-in session was replaced or
+/// cleared, so its caller must not apply the result or announce success.
+class SessionSuperseded implements Exception {
+  const SessionSuperseded();
+
+  @override
+  String toString() => 'Session changed';
+}
+
 class ApiClient extends GetConnect {
   ApiClient._internal() {
     httpClient.baseUrl = ApiConstants.baseUrl;
@@ -32,9 +41,20 @@ class ApiClient extends GetConnect {
     );
   }
 
-  late final ApiTransport _transport;
+  late ApiTransport _transport;
+
+  /// Test hook: routes the shared client through an injected HTTP boundary.
+  void bindTestConnect(GetConnect connect) {
+    _transport = ApiTransport(
+      connect: connect,
+      session: () =>
+          SessionContext(sessionId: 'api-client', accessToken: _accessToken),
+    );
+  }
 
   static final ApiClient instance = ApiClient._internal();
+
+  int get sessionGeneration => _sessionGeneration;
 
   String? _accessToken;
   String? _refreshToken;
@@ -63,7 +83,11 @@ class ApiClient extends GetConnect {
     final failedToken = _accessToken;
     final session = _sessionGeneration;
     try {
-      return await call();
+      final result = await call();
+      if (_sessionGeneration != session) throw const SessionSuperseded();
+      return result;
+    } on SessionSuperseded {
+      rethrow;
     } on ApiException catch (error) {
       if (error.kind != ApiErrorKind.authentication ||
           _refreshToken == null ||
@@ -73,7 +97,9 @@ class ApiClient extends GetConnect {
       final refreshed = await _refreshFor(failedToken, session);
       if (!refreshed || _sessionGeneration != session) rethrow;
       // Single replay: a second 401 propagates instead of rotating again.
-      return call();
+      final result = await call();
+      if (_sessionGeneration != session) throw const SessionSuperseded();
+      return result;
     }
   }
 

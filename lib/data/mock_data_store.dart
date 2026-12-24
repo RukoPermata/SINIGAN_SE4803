@@ -10,6 +10,7 @@ import '../models/regular_schedule.dart';
 import '../models/room.dart';
 import 'api_ports.dart';
 import 'auth_store.dart';
+import 'repositories/session_repository.dart';
 
 /// Single source of truth aplikasi SINI-GAN.
 /// Menyimpan seluruh data (ruangan, peminjaman, jadwal kuliah, dan blackout) di memori
@@ -129,32 +130,33 @@ class MockDataStore extends GetxController {
 
   /// Menulis seluruh koleksi ke penyimpanan lokal. Kegagalan penyimpanan
   /// (misalnya saat unit test tanpa plugin) diabaikan agar aplikasi tidak crash.
-  Future<void> _persist([SharedPreferences? prefs]) async {
+  Future<void> _persist({int? session}) async {
+    final origin = session ?? SessionRepository.generation;
+    final rooms = jsonEncode(_rooms.map((r) => r.toJson()).toList());
+    final bookings = jsonEncode(_bookings.map((b) => b.toJson()).toList());
+    final schedules = jsonEncode(
+      _regularSchedules.map((s) => s.toJson()).toList(),
+    );
+    final blackouts = jsonEncode(
+      _blackoutPeriods.map((bo) => bo.toJson()).toList(),
+    );
     try {
-      final p = prefs ?? await SharedPreferences.getInstance();
-      await p.setString(
-        _kRooms,
-        jsonEncode(_rooms.map((r) => r.toJson()).toList()),
-      );
-      await p.setString(
-        _kBookings,
-        jsonEncode(_bookings.map((b) => b.toJson()).toList()),
-      );
-      await p.setString(
-        _kSchedules,
-        jsonEncode(_regularSchedules.map((s) => s.toJson()).toList()),
-      );
-      await p.setString(
-        _kBlackouts,
-        jsonEncode(_blackoutPeriods.map((bo) => bo.toJson()).toList()),
-      );
+      final p = await SharedPreferences.getInstance();
+      if (!SessionRepository.isCurrent(origin)) return;
+      await p.setString(_kRooms, rooms);
+      if (!SessionRepository.isCurrent(origin)) return;
+      await p.setString(_kBookings, bookings);
+      if (!SessionRepository.isCurrent(origin)) return;
+      await p.setString(_kSchedules, schedules);
+      if (!SessionRepository.isCurrent(origin)) return;
+      await p.setString(_kBlackouts, blackouts);
     } catch (_) {
       // Penyimpanan lokal tidak tersedia - lewati.
     }
   }
 
   void _save() {
-    _persist();
+    _persist(session: SessionRepository.generation);
   }
 
   // ==========================================
@@ -184,6 +186,7 @@ class MockDataStore extends GetxController {
   /// Sinkronisasi seluruh data dari backend API jika sudah login ke server.
   Future<void> syncFromServer() async {
     if (!AuthStore.instance.isAuthenticatedWithServer) return;
+    final session = SessionRepository.generation;
     isSyncing = true;
     update();
     try {
@@ -194,6 +197,7 @@ class MockDataStore extends GetxController {
         _api.getBookings(),
         _api.getNotifications(),
       ]);
+      if (!SessionRepository.isCurrent(session)) return;
 
       final roomsResult = results[0] as List<Room>;
       _rooms = roomsResult;
@@ -205,12 +209,14 @@ class MockDataStore extends GetxController {
       _notifications = notifRes.items;
       _unreadNotificationCount = notifRes.unreadCount;
 
-      await _persist();
+      await _persist(session: session);
     } catch (_) {
       // Keep cached/local data if network fails
     } finally {
-      isSyncing = false;
-      update();
+      if (SessionRepository.isCurrent(session)) {
+        isSyncing = false;
+        update();
+      }
     }
   }
 
@@ -255,9 +261,11 @@ class MockDataStore extends GetxController {
     update();
     _save();
     if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      final session = SessionRepository.generation;
       _api
           .createRoom(room)
           .then((created) {
+            if (!SessionRepository.isCurrent(session)) return;
             final idx = _rooms.indexWhere((r) => r.id == room.id);
             if (idx != -1) {
               _rooms[idx] = created;
@@ -321,9 +329,11 @@ class MockDataStore extends GetxController {
     update();
     _save();
     if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      final session = SessionRepository.generation;
       _api
           .createSchedule(schedule)
           .then((created) {
+            if (!SessionRepository.isCurrent(session)) return;
             final idx = _regularSchedules.indexWhere(
               (s) => s.id == schedule.id,
             );
@@ -392,9 +402,11 @@ class MockDataStore extends GetxController {
     update();
     _save();
     if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      final session = SessionRepository.generation;
       _api
           .createBlackout(period)
           .then((created) {
+            if (!SessionRepository.isCurrent(session)) return;
             final idx = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
             if (idx != -1) {
               _blackoutPeriods[idx] = created;
@@ -522,6 +534,7 @@ class MockDataStore extends GetxController {
     required String endTime,
     required String purpose,
   }) async {
+    final session = SessionRepository.generation;
     if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
       final created = await _api.createBooking(
         roomId: room.id,
@@ -530,6 +543,9 @@ class MockDataStore extends GetxController {
         endTime: endTime,
         purpose: purpose,
       );
+      if (!SessionRepository.isCurrent(session)) {
+        throw const SessionSuperseded();
+      }
       _bookings.insert(0, created);
       update();
       _save();
@@ -598,6 +614,7 @@ class MockDataStore extends GetxController {
     String inspectionStatus, {
     String? notes,
   }) async {
+    final session = SessionRepository.generation;
     final index = _bookings.indexWhere((b) => b.id == bookingId);
     if (index != -1) {
       _bookings[index] = _bookings[index].copyWith(
@@ -614,8 +631,10 @@ class MockDataStore extends GetxController {
           inspectionStatus: inspectionStatus,
           inspectionNotes: notes,
         );
-        if (index != -1) {
-          _bookings[index] = updated;
+        if (!SessionRepository.isCurrent(session)) return;
+        final idx = _bookings.indexWhere((b) => b.id == bookingId);
+        if (idx != -1) {
+          _bookings[idx] = updated;
           update();
           _save();
         }
@@ -671,7 +690,12 @@ class MockDataStore extends GetxController {
               beforePhotoUrl: beforePhotoUrl,
               afterPhotoUrl: afterPhotoUrl,
             )
-            .catchError((_) => _bookings[index]);
+            .catchError(
+              (_) => _bookings.firstWhere(
+                (b) => b.id == bookingId,
+                orElse: () => _bookings[index],
+              ),
+            );
       }
     }
   }
