@@ -1,3 +1,27 @@
+/// Server-reported monthly booking quota. Values are null when the payload
+/// did not include them, so an unknown quota is never shown as zero or ten.
+class MonthlyQuota {
+  const MonthlyQuota({this.used, this.limit, this.remaining});
+
+  final int? used;
+  final int? limit;
+  final int? remaining;
+
+  bool get isKnown => used != null && limit != null && remaining != null;
+
+  Map<String, dynamic> toJson() => {
+    'used': used,
+    'limit': limit,
+    'remaining': remaining,
+  };
+
+  factory MonthlyQuota.fromJson(Map<String, dynamic> json) => MonthlyQuota(
+    used: (json['used'] as num?)?.toInt(),
+    limit: (json['limit'] as num?)?.toInt(),
+    remaining: (json['remaining'] as num?)?.toInt(),
+  );
+}
+
 class UserProfile {
   const UserProfile({
     required this.id,
@@ -8,9 +32,11 @@ class UserProfile {
     this.program,
     this.unit,
     this.notificationsEnabled = true,
+    this.notificationsConfirmed = true,
     this.monthlyQuotaUsed = 0,
     this.monthlyQuotaLimit = 10,
     this.monthlyQuotaRemaining = 10,
+    this.quota,
   });
 
   final String id;
@@ -21,9 +47,15 @@ class UserProfile {
   final String? program;
   final String? unit;
   final bool notificationsEnabled;
+
+  /// False when the response omitted `notificationsEnabled`.
+  final bool notificationsConfirmed;
   final int monthlyQuotaUsed;
   final int monthlyQuotaLimit;
   final int monthlyQuotaRemaining;
+
+  /// Confirmed quota from the server; null when the response omitted it.
+  final MonthlyQuota? quota;
 
   bool get isAdmin => role.toLowerCase() == 'admin';
 
@@ -47,9 +79,11 @@ class UserProfile {
     String? program,
     String? unit,
     bool? notificationsEnabled,
+    bool? notificationsConfirmed,
     int? monthlyQuotaUsed,
     int? monthlyQuotaLimit,
     int? monthlyQuotaRemaining,
+    MonthlyQuota? quota,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -60,14 +94,18 @@ class UserProfile {
       program: program ?? this.program,
       unit: unit ?? this.unit,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      notificationsConfirmed:
+          notificationsConfirmed ?? this.notificationsConfirmed,
       monthlyQuotaUsed: monthlyQuotaUsed ?? this.monthlyQuotaUsed,
       monthlyQuotaLimit: monthlyQuotaLimit ?? this.monthlyQuotaLimit,
       monthlyQuotaRemaining:
           monthlyQuotaRemaining ?? this.monthlyQuotaRemaining,
+      quota: quota ?? this.quota,
     );
   }
 
   Map<String, dynamic> toJson() {
+    final confirmed = quota;
     return {
       'id': id,
       'name': name,
@@ -76,17 +114,16 @@ class UserProfile {
       'role': role,
       'program': program,
       'unit': unit,
-      'notificationsEnabled': notificationsEnabled,
-      'monthlyQuota': {
-        'used': monthlyQuotaUsed,
-        'limit': monthlyQuotaLimit,
-        'remaining': monthlyQuotaRemaining,
-      },
+      if (notificationsConfirmed) 'notificationsEnabled': notificationsEnabled,
+      // Legacy fields stay on the model; an unknown confirmed quota is
+      // omitted so reloads cannot turn it into zero or ten.
+      if (confirmed != null) 'monthlyQuota': confirmed.toJson(),
     };
   }
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
-    final quota = json['monthlyQuota'] as Map<String, dynamic>?;
+    final rawQuota = json['monthlyQuota'] as Map<String, dynamic>?;
+    final quota = rawQuota == null ? null : MonthlyQuota.fromJson(rawQuota);
     return UserProfile(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
@@ -96,9 +133,11 @@ class UserProfile {
       program: json['program'] as String?,
       unit: json['unit'] as String?,
       notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
-      monthlyQuotaUsed: (quota?['used'] as num?)?.toInt() ?? 0,
-      monthlyQuotaLimit: (quota?['limit'] as num?)?.toInt() ?? 10,
-      monthlyQuotaRemaining: (quota?['remaining'] as num?)?.toInt() ?? 10,
+      notificationsConfirmed: json['notificationsEnabled'] is bool,
+      monthlyQuotaUsed: quota?.used ?? 0,
+      monthlyQuotaLimit: quota?.limit ?? 10,
+      monthlyQuotaRemaining: quota?.remaining ?? 10,
+      quota: quota,
     );
   }
 }
