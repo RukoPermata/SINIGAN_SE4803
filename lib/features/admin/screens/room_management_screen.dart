@@ -13,6 +13,102 @@ import '../../../models/room.dart';
 /// Mendukung pemantauan reaktif, pencarian, pemfilteran gedung/status,
 /// pengubahan status aktif/nonaktif melalui switch toggle, serta penambahan
 /// dan pengeditan ruangan baru ke MockDataStore.
+
+/// ViewModel for [RoomManagementScreen] (FR-10).
+///
+/// Owns search/filter state, stats and the filtered room list so the screen
+/// only renders. Room mutations stay on [MockDataStore].
+class RoomManagementController extends GetxController {
+  RoomManagementController({MockDataStore? store})
+    : _store = store ?? MockDataStore.instance;
+
+  final MockDataStore _store;
+
+  static const String allOption = 'All';
+
+  final TextEditingController searchController = TextEditingController();
+
+  String _searchQuery = '';
+  String _statusFilter = allOption;
+  String _buildingFilter = allOption;
+
+  String get searchQuery => _searchQuery;
+  String get statusFilter => _statusFilter;
+  String get buildingFilter => _buildingFilter;
+
+  List<Room> get rooms => _store.rooms;
+  int get totalRooms => rooms.length;
+  int get activeRooms => rooms.where((room) => room.isActive).length;
+  int get inactiveRooms => totalRooms - activeRooms;
+
+  /// Building names for the filter dropdown; "All" first.
+  List<String> get buildings =>
+      {allOption, ...rooms.map((room) => room.building)}.toList();
+
+  /// Rooms matching the current search text and filters.
+  List<Room> get filteredRooms {
+    final query = _searchQuery.toLowerCase();
+    return rooms.where((room) {
+      if (_statusFilter == 'Active' && !room.isActive) return false;
+      if (_statusFilter == 'Inactive' && room.isActive) return false;
+      if (_buildingFilter != allOption && room.building != _buildingFilter) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return room.name.toLowerCase().contains(query) ||
+          room.building.toLowerCase().contains(query) ||
+          room.locationNotes.toLowerCase().contains(query) ||
+          room.facilities.any((f) => f.toLowerCase().contains(query));
+    }).toList();
+  }
+
+  bool get hasActiveFilters =>
+      _searchQuery.isNotEmpty ||
+      _statusFilter != allOption ||
+      _buildingFilter != allOption;
+
+  void setSearchQuery(String value) {
+    final next = value.trim();
+    if (next == _searchQuery) return;
+    _searchQuery = next;
+    update();
+  }
+
+  void clearSearchQuery() {
+    searchController.clear();
+    if (_searchQuery.isEmpty) return;
+    _searchQuery = '';
+    update();
+  }
+
+  void setStatusFilter(String status) {
+    if (_statusFilter == status) return;
+    _statusFilter = status;
+    update();
+  }
+
+  void setBuildingFilter(String building) {
+    if (_buildingFilter == building) return;
+    _buildingFilter = building;
+    update();
+  }
+
+  /// Clears the search box and every filter.
+  void resetFilters() {
+    searchController.clear();
+    _searchQuery = '';
+    _statusFilter = allOption;
+    _buildingFilter = allOption;
+    update();
+  }
+
+  @override
+  void onClose() {
+    searchController.dispose();
+    super.onClose();
+  }
+}
+
 class RoomManagementScreen extends StatefulWidget {
   const RoomManagementScreen({super.key});
 
@@ -21,14 +117,17 @@ class RoomManagementScreen extends StatefulWidget {
 }
 
 class _RoomManagementScreenState extends State<RoomManagementScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  String _statusFilter = 'All'; // 'All', 'Active', 'Inactive'
-  String _buildingFilter = 'All'; // 'All' atau nama gedung tertentu
+  late final RoomManagementController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = RoomManagementController();
+  }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -127,142 +226,98 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       ),
       body: GetBuilder<MockDataStore>(
         init: MockDataStore.instance,
-        builder: (_) {
-          final allRooms = MockDataStore.instance.rooms;
+        builder: (_) => GetBuilder<RoomManagementController>(
+          init: _controller,
+          builder: (controller) {
+            final totalRooms = controller.totalRooms;
+            final activeRooms = controller.activeRooms;
+            final inactiveRooms = controller.inactiveRooms;
+            final buildings = controller.buildings;
+            final filteredRooms = controller.filteredRooms;
 
-          // Hitung ringkasan statistik
-          final totalRooms = allRooms.length;
-          final activeRooms = allRooms.where((r) => r.isActive).length;
-          final inactiveRooms = allRooms.where((r) => !r.isActive).length;
-
-          // Ambil daftar gedung unik untuk filter dropdown
-          final buildings = <String>{'All'};
-          for (final r in allRooms) {
-            buildings.add(r.building);
-          }
-
-          // Terapkan filter dan pencarian
-          final filteredRooms = allRooms.where((r) {
-            // Filter status
-            if (_statusFilter == 'Active' && !r.isActive) return false;
-            if (_statusFilter == 'Inactive' && r.isActive) return false;
-
-            // Filter gedung
-            if (_buildingFilter != 'All' && r.building != _buildingFilter) {
-              return false;
-            }
-
-            // Filter kata kunci pencarian
-            if (_searchQuery.isNotEmpty) {
-              final query = _searchQuery.toLowerCase();
-              final matchName = r.name.toLowerCase().contains(query);
-              final matchBuilding = r.building.toLowerCase().contains(query);
-              final matchNotes = r.locationNotes.toLowerCase().contains(query);
-              final matchFacilities = r.facilities.any(
-                (f) => f.toLowerCase().contains(query),
-              );
-              if (!matchName &&
-                  !matchBuilding &&
-                  !matchNotes &&
-                  !matchFacilities) {
-                return false;
-              }
-            }
-
-            return true;
-          }).toList();
-
-          return CustomScrollView(
-            slivers: [
-              // 1. Ringkasan Statistik
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: _buildStatisticsOverview(
-                    total: totalRooms,
-                    active: activeRooms,
-                    inactive: inactiveRooms,
+            return CustomScrollView(
+              slivers: [
+                // 1. Ringkasan Statistik
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: _buildStatisticsOverview(
+                      total: totalRooms,
+                      active: activeRooms,
+                      inactive: inactiveRooms,
+                    ),
                   ),
                 ),
-              ),
 
-              // 2. Kontrol Pencarian & Filter
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildSearchBar(),
-                      const SizedBox(height: 10),
-                      _buildFilterRow(buildings.toList()),
-                    ],
+                // 2. Kontrol Pencarian & Filter
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildSearchBar(controller),
+                        const SizedBox(height: 10),
+                        _buildFilterRow(controller, buildings),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              // 3. Header Hasil / Informasi Jumlah
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Room List (${filteredRooms.length})',
-                        style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
-                      ),
-                      if (_searchQuery.isNotEmpty ||
-                          _statusFilter != 'All' ||
-                          _buildingFilter != 'All')
-                        InkWell(
-                          onTap: () {
-                            setState(() {
-                              _searchController.clear();
-                              _searchQuery = '';
-                              _statusFilter = 'All';
-                              _buildingFilter = 'All';
-                            });
-                          },
-                          child: const Text(
-                            'Reset Filter',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600,
+                // 3. Header Hasil / Informasi Jumlah
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Room List (${filteredRooms.length})',
+                          style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
+                        ),
+                        if (controller.hasActiveFilters)
+                          InkWell(
+                            onTap: controller.resetFilters,
+                            child: const Text(
+                              'Reset Filter',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              // 4. Daftar Kartu Ruangan atau Kondisi Kosong
-              if (filteredRooms.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _buildEmptyState(),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final room = filteredRooms[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _buildRoomCard(room),
-                      );
-                    }, childCount: filteredRooms.length),
+                // 4. Daftar Kartu Ruangan atau Kondisi Kosong
+                if (filteredRooms.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _buildEmptyState(controller),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final room = filteredRooms[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _buildRoomCard(room),
+                        );
+                      }, childCount: filteredRooms.length),
+                    ),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -354,14 +409,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   }
 
   /// Kolom pencarian ruangan
-  Widget _buildSearchBar() {
+  Widget _buildSearchBar(RoomManagementController controller) {
     return TextField(
-      controller: _searchController,
-      onChanged: (val) {
-        setState(() {
-          _searchQuery = val.trim();
-        });
-      },
+      controller: controller.searchController,
+      onChanged: controller.setSearchQuery,
       decoration: InputDecoration(
         hintText: 'Search room name, building, facility...',
         hintStyle: const TextStyle(
@@ -373,15 +424,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           color: AppColors.textSecondary,
           size: 20,
         ),
-        suffixIcon: _searchController.text.isNotEmpty
+        suffixIcon: controller.searchController.text.isNotEmpty
             ? IconButton(
                 icon: const Icon(Icons.clear, size: 18),
-                onPressed: () {
-                  setState(() {
-                    _searchController.clear();
-                    _searchQuery = '';
-                  });
-                },
+                onPressed: controller.clearSearchQuery,
               )
             : null,
         filled: true,
@@ -407,7 +453,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   }
 
   /// Filter baris: status chips dan building selector dropdown
-  Widget _buildFilterRow(List<String> availableBuildings) {
+  Widget _buildFilterRow(
+    RoomManagementController controller,
+    List<String> availableBuildings,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -416,11 +465,11 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _buildStatusChip('All'),
+              _buildStatusChip(controller, 'All'),
               const SizedBox(width: 8),
-              _buildStatusChip('Active'),
+              _buildStatusChip(controller, 'Active'),
               const SizedBox(width: 8),
-              _buildStatusChip('Inactive'),
+              _buildStatusChip(controller, 'Inactive'),
             ],
           ),
         ),
@@ -435,9 +484,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
-              value: availableBuildings.contains(_buildingFilter)
-                  ? _buildingFilter
-                  : 'All',
+              value: availableBuildings.contains(controller.buildingFilter)
+                  ? controller.buildingFilter
+                  : RoomManagementController.allOption,
               isExpanded: true,
               icon: const Icon(
                 Icons.apartment,
@@ -461,9 +510,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
               }).toList(),
               onChanged: (newBuilding) {
                 if (newBuilding != null) {
-                  setState(() {
-                    _buildingFilter = newBuilding;
-                  });
+                  controller.setBuildingFilter(newBuilding);
                 }
               },
             ),
@@ -473,8 +520,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
     );
   }
 
-  Widget _buildStatusChip(String status) {
-    final isSelected = _statusFilter == status;
+  Widget _buildStatusChip(RoomManagementController controller, String status) {
+    final isSelected = controller.statusFilter == status;
     Color activeBg;
     Color activeText;
 
@@ -493,11 +540,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       label: Text(status),
       selected: isSelected,
       onSelected: (selected) {
-        if (selected) {
-          setState(() {
-            _statusFilter = status;
-          });
-        }
+        if (selected) controller.setStatusFilter(status);
       },
       selectedColor: activeBg,
       backgroundColor: AppColors.surface,
@@ -802,7 +845,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   }
 
   /// Tampilan jika hasil filter/pencarian kosong
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(RoomManagementController controller) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -835,14 +878,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                 backgroundColor: AppColors.primary,
                 minimumSize: const Size(140, 40),
               ),
-              onPressed: () {
-                setState(() {
-                  _searchController.clear();
-                  _searchQuery = '';
-                  _statusFilter = 'All';
-                  _buildingFilter = 'All';
-                });
-              },
+              onPressed: controller.resetFilters,
               child: const Text('Reset Search'),
             ),
           ],
