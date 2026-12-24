@@ -45,7 +45,17 @@ class ScheduleManagementController extends GetxController {
   String _blackoutFilter = blackoutAll;
 
   int? get selectedDayFilter => _selectedDayFilter;
-  String? get selectedRoomFilter => _selectedRoomFilter;
+
+  /// Cleared once the selected room is confirmed gone from the room list, so
+  /// the dropdown never binds a value missing from its items.
+  String? get selectedRoomFilter {
+    final roomId = _selectedRoomFilter;
+    if (roomId != null && !rooms.any((room) => room.id == roomId)) {
+      _selectedRoomFilter = null;
+    }
+    return _selectedRoomFilter;
+  }
+
   String get blackoutFilter => _blackoutFilter;
 
   List<RegularSchedule> get regularSchedules => _store.regularSchedules;
@@ -60,8 +70,8 @@ class ScheduleManagementController extends GetxController {
           schedule.dayOfWeek != _selectedDayFilter) {
         return false;
       }
-      if (_selectedRoomFilter != null &&
-          schedule.roomId != _selectedRoomFilter) {
+      final roomId = selectedRoomFilter;
+      if (roomId != null && schedule.roomId != roomId) {
         return false;
       }
       return true;
@@ -75,7 +85,7 @@ class ScheduleManagementController extends GetxController {
   }
 
   bool get hasScheduleFilters =>
-      _selectedDayFilter != null || _selectedRoomFilter != null;
+      _selectedDayFilter != null || selectedRoomFilter != null;
 
   int get activeBlackoutCount =>
       blackoutPeriods.where((period) => period.isActive).length;
