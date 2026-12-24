@@ -106,7 +106,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
         actions: [
           IconButton(
             tooltip: 'Add Room',
-            icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+            icon: const Icon(
+              Icons.add_circle_outline,
+              color: AppColors.primary,
+            ),
             onPressed: () => _showRoomFormModal(),
           ),
         ],
@@ -158,7 +161,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
               final matchFacilities = r.facilities.any(
                 (f) => f.toLowerCase().contains(query),
               );
-              if (!matchName && !matchBuilding && !matchNotes && !matchFacilities) {
+              if (!matchName &&
+                  !matchBuilding &&
+                  !matchNotes &&
+                  !matchFacilities) {
                 return false;
               }
             }
@@ -183,7 +189,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
               // 2. Kontrol Pencarian & Filter
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -242,16 +251,13 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                   sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final room = filteredRooms[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _buildRoomCard(room),
-                        );
-                      },
-                      childCount: filteredRooms.length,
-                    ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final room = filteredRooms[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildRoomCard(room),
+                      );
+                    }, childCount: filteredRooms.length),
                   ),
                 ),
             ],
@@ -358,8 +364,15 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       },
       decoration: InputDecoration(
         hintText: 'Search room name, building, facility...',
-        hintStyle: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-        prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary, size: 20),
+        hintStyle: const TextStyle(
+          fontSize: 13,
+          color: AppColors.textSecondary,
+        ),
+        prefixIcon: const Icon(
+          Icons.search,
+          color: AppColors.textSecondary,
+          size: 20,
+        ),
         suffixIcon: _searchController.text.isNotEmpty
             ? IconButton(
                 icon: const Icon(Icons.clear, size: 18),
@@ -373,7 +386,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
             : null,
         filled: true,
         fillColor: AppColors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: AppColors.border),
@@ -423,7 +439,11 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                   ? _buildingFilter
                   : 'All',
               isExpanded: true,
-              icon: const Icon(Icons.apartment, size: 20, color: AppColors.primary),
+              icon: const Icon(
+                Icons.apartment,
+                size: 20,
+                color: AppColors.primary,
+              ),
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
@@ -433,7 +453,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                 return DropdownMenuItem<String>(
                   value: building,
                   child: Text(
-                    building == 'All' ? '🏢 All Campus Buildings' : '🏢 $building',
+                    building == 'All'
+                        ? '🏢 All Campus Buildings'
+                        : '🏢 $building',
                   ),
                 );
               }).toList(),
@@ -485,7 +507,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
         color: isSelected ? activeText : AppColors.textSecondary,
       ),
       side: BorderSide(
-        color: isSelected ? activeText.withValues(alpha: 0.5) : AppColors.border,
+        color: isSelected
+            ? activeText.withValues(alpha: 0.5)
+            : AppColors.border,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       showCheckmark: false,
@@ -517,10 +541,10 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) =>
                                 const Icon(
-                              Icons.meeting_room_outlined,
-                              color: AppColors.primary,
-                              size: 28,
-                            ),
+                                  Icons.meeting_room_outlined,
+                                  color: AppColors.primary,
+                                  size: 28,
+                                ),
                           )
                         : const Icon(
                             Icons.meeting_room_outlined,
@@ -546,7 +570,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                               ),
                             ),
                           ),
-                          StatusBadge(status: room.isActive ? 'active' : 'inactive'),
+                          StatusBadge(
+                            status: room.isActive ? 'active' : 'inactive',
+                          ),
                         ],
                       ),
                       const SizedBox(height: 3),
@@ -633,49 +659,51 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
-                children: room.facilities.take(4).map((f) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      f,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  );
-                }).toList()
-                  ..addAll(
-                    room.facilities.length > 4
-                        ? [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.lavender.withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '+${room.facilities.length - 4}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
+                children:
+                    room.facilities.take(4).map((f) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          f,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      );
+                    }).toList()..addAll(
+                      room.facilities.length > 4
+                          ? [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.lavender.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '+${room.facilities.length - 4}',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ]
-                        : [],
-                  ),
+                            ]
+                          : [],
+                    ),
               ),
             ],
 
@@ -706,8 +734,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                                   : 'Room ${room.name} is now Inactive.',
                             ),
                             duration: const Duration(seconds: 2),
-                            backgroundColor:
-                                val ? AppColors.success : AppColors.error,
+                            backgroundColor: val
+                                ? AppColors.success
+                                : AppColors.error,
                           ),
                         );
                       },
@@ -728,14 +757,21 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                 // Tombol Edit Ruangan
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     minimumSize: const Size(0, 32),
                     side: const BorderSide(color: AppColors.primary),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  icon: const Icon(Icons.edit_outlined, size: 14, color: AppColors.primary),
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
                   label: const Text(
                     'Edit',
                     style: TextStyle(
@@ -750,7 +786,11 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                 // Tombol Hapus Ruangan
                 IconButton(
                   tooltip: 'Delete Room',
-                  icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: AppColors.error,
+                  ),
                   onPressed: () => _confirmDeleteRoom(room),
                 ),
               ],
@@ -814,10 +854,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
 
 /// Modal Form Tambah atau Edit Ruangan Kampus
 class _RoomFormSheet extends StatefulWidget {
-  const _RoomFormSheet({
-    required this.room,
-    required this.onSave,
-  });
+  const _RoomFormSheet({required this.room, required this.onSave});
 
   final Room? room;
   final ValueChanged<Room> onSave;
@@ -841,7 +878,12 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
   late String _targetLayout;
   late bool _isActive;
 
-  final List<String> _layoutOptions = const ['Standard', 'Exam', 'Discussion', 'Seminar'];
+  final List<String> _layoutOptions = const [
+    'Standard',
+    'Exam',
+    'Discussion',
+    'Seminar',
+  ];
   final List<String> _commonBuildings = const [
     'TULT Building',
     'Tokong Nanas Building (KU3)',
@@ -855,15 +897,24 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
     super.initState();
     final r = widget.room;
     _nameController = TextEditingController(text: r?.name ?? '');
-    _buildingController = TextEditingController(text: r?.building ?? _commonBuildings.first);
-    _floorController = TextEditingController(text: r?.floor.toString() ?? '1');
-    _capacityController = TextEditingController(text: r?.capacity.toString() ?? '40');
-    _facilitiesController = TextEditingController(text: r?.facilities.join(', ') ?? 'HD Projector, AC, Whiteboard, Wi-Fi Eduroam');
-    _imageUrlController = TextEditingController(
-      text: r?.imageUrl ??
-          'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
+    _buildingController = TextEditingController(
+      text: r?.building ?? _commonBuildings.first,
     );
-    _locationNotesController = TextEditingController(text: r?.locationNotes ?? '');
+    _floorController = TextEditingController(text: r?.floor.toString() ?? '1');
+    _capacityController = TextEditingController(
+      text: r?.capacity.toString() ?? '40',
+    );
+    _facilitiesController = TextEditingController(
+      text:
+          r?.facilities.join(', ') ??
+          'HD Projector, AC, Whiteboard, Wi-Fi Eduroam',
+    );
+    _imageUrlController = TextEditingController(
+      text: r?.imageUrl ?? 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
+    );
+    _locationNotesController = TextEditingController(
+      text: r?.locationNotes ?? '',
+    );
     _descriptionController = TextEditingController(text: r?.description ?? '');
     _targetLayout = _normalizeLayout(r?.targetLayout);
     _isActive = r?.isActive ?? true;
@@ -907,7 +958,9 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
         .toList();
 
     final room = Room(
-      id: widget.room?.id ?? 'room-${_nameController.text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}-${DateTime.now().millisecondsSinceEpoch}',
+      id:
+          widget.room?.id ??
+          'room-${_nameController.text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}-${DateTime.now().millisecondsSinceEpoch}',
       name: _nameController.text.trim(),
       building: _buildingController.text.trim(),
       floor: int.tryParse(_floorController.text.trim()) ?? 1,
@@ -977,10 +1030,11 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  isEdit
-                      ? 'Update the room details and availability status.'
-                      : 'Fill in the room details to add it to the campus catalog.',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  isEdit ? 'Update the room details and availability status.' : 'Fill in the room details to add it to the campus catalog.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 20),
 
@@ -1000,7 +1054,8 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                 // Gedung (Pilihan Cepat & Kustomisasi)
                 DropdownButtonFormField<String>(
                   isExpanded: true,
-                  initialValue: _commonBuildings.contains(_buildingController.text)
+                  initialValue:
+                      _commonBuildings.contains(_buildingController.text)
                       ? _buildingController.text
                       : null,
                   decoration: const InputDecoration(
@@ -1046,7 +1101,8 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                         ),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) return 'Required';
-                          if (int.tryParse(v.trim()) == null) return 'Must be a number';
+                          if (int.tryParse(v.trim()) == null)
+                            return 'Must be a number';
                           return null;
                         },
                       ),
@@ -1062,7 +1118,8 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                         ),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) return 'Required';
-                          if (int.tryParse(v.trim()) == null) return 'Must be a number';
+                          if (int.tryParse(v.trim()) == null)
+                            return 'Must be a number';
                           return null;
                         },
                       ),
@@ -1078,7 +1135,9 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                   decoration: const InputDecoration(
                     labelText: 'Target Layout (AI Verification)',
                   ),
-                  items: <String>{..._layoutOptions, _targetLayout}.map((layout) {
+                  items: <String>{..._layoutOptions, _targetLayout}.map((
+                    layout,
+                  ) {
                     return DropdownMenuItem<String>(
                       value: layout,
                       child: Text(layout),
@@ -1109,7 +1168,8 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                   controller: _locationNotesController,
                   decoration: const InputDecoration(
                     labelText: 'Location Notes',
-                    hintText: 'e.g. West Wing, near the floor 7 emergency stairs',
+                    hintText:
+                        'e.g. West Wing, near the floor 7 emergency stairs',
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -1137,7 +1197,10 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
 
                 // Toggle Keaktifan Ruangan
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.background,
                     borderRadius: BorderRadius.circular(12),

@@ -18,7 +18,8 @@ class ScheduleManagementScreen extends StatefulWidget {
   const ScheduleManagementScreen({super.key});
 
   @override
-  State<ScheduleManagementScreen> createState() => _ScheduleManagementScreenState();
+  State<ScheduleManagementScreen> createState() =>
+      _ScheduleManagementScreenState();
 }
 
 class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
@@ -76,7 +77,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 ),
                 Text(
                   'Manage class schedules & room blackout dates',
-                  style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                  style: AppTextStyles.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -87,7 +90,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               indicatorWeight: 3,
               labelColor: AppColors.primary,
               unselectedLabelColor: AppColors.textSecondary,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
               tabs: [
                 Tab(
                   icon: const Icon(Icons.calendar_today_outlined, size: 20),
@@ -137,7 +143,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   // TAB 1: JADWAL PERKULIAHAN REGULER (FR-11)
   // ===========================================================================
 
-  Widget _buildRegularSchedulesTab(List<RegularSchedule> schedules, List<Room> rooms) {
+  Widget _buildRegularSchedulesTab(
+    List<RegularSchedule> schedules,
+    List<Room> rooms,
+  ) {
     // Terapkan filter hari & ruangan
     final filteredSchedules = schedules.where((s) {
       if (_selectedDayFilter != null && s.dayOfWeek != _selectedDayFilter) {
@@ -189,7 +198,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                     value: _selectedRoomFilter,
                     hint: const Row(
                       children: [
-                        Icon(Icons.meeting_room_outlined, size: 18, color: AppColors.primary),
+                        Icon(
+                          Icons.meeting_room_outlined,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
                         SizedBox(width: 8),
                         Text('All Campus Rooms', style: AppTextStyles.body),
                       ],
@@ -199,7 +212,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         value: null,
                         child: Row(
                           children: [
-                            Icon(Icons.clear_all, size: 18, color: AppColors.textSecondary),
+                            Icon(
+                              Icons.clear_all,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
                             SizedBox(width: 8),
                             Text('All Campus Rooms', style: AppTextStyles.body),
                           ],
@@ -210,7 +227,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                           value: r.id,
                           child: Row(
                             children: [
-                              const Icon(Icons.meeting_room, size: 18, color: AppColors.primary),
+                              const Icon(
+                                Icons.meeting_room,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -247,8 +268,12 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         label: Text(day['name'] as String),
                         labelStyle: TextStyle(
                           fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                          color: isSelected ? Colors.white : AppColors.textPrimary,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: isSelected
+                              ? Colors.white
+                              : AppColors.textPrimary,
                         ),
                         selectedColor: AppColors.primary,
                         backgroundColor: AppColors.background,
@@ -256,7 +281,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                           side: BorderSide(
-                            color: isSelected ? AppColors.primary : AppColors.border,
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.border,
                           ),
                         ),
                         onSelected: (selected) {
@@ -283,7 +310,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             children: [
               Text(
                 'Showing ${filteredSchedules.length} class schedules',
-                style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w600),
+                style: AppTextStyles.caption.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               if (_selectedDayFilter != null || _selectedRoomFilter != null)
                 GestureDetector(
@@ -312,7 +341,8 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               ? _buildEmptyState(
                   icon: Icons.event_note_outlined,
                   title: 'No Class Schedules',
-                  subtitle: _selectedDayFilter != null || _selectedRoomFilter != null
+                  subtitle:
+                      _selectedDayFilter != null || _selectedRoomFilter != null
                       ? 'No schedules match the selected filter.'
                       : 'No regular class schedules have been added yet.',
                   actionLabel: 'Add New Schedule',
@@ -350,7 +380,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               children: [
                 // Day Badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.lavender,
                     borderRadius: BorderRadius.circular(8),
@@ -368,7 +401,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
 
                 // Time Badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.background,
                     borderRadius: BorderRadius.circular(8),
@@ -377,7 +413,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.access_time, size: 14, color: AppColors.textSecondary),
+                      const Icon(
+                        Icons.access_time,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         item.timeRange,
@@ -394,13 +434,17 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
 
                 // Toggle Switch Status Keaktifan
                 Tooltip(
-                  message: item.isActive ? 'Deactivate Schedule' : 'Activate Schedule',
+                  message: item.isActive
+                      ? 'Deactivate Schedule'
+                      : 'Activate Schedule',
                   child: Switch(
                     value: item.isActive,
                     activeThumbColor: AppColors.primary,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     onChanged: (_) {
-                      MockDataStore.instance.toggleRegularScheduleStatus(item.id);
+                      MockDataStore.instance.toggleRegularScheduleStatus(
+                        item.id,
+                      );
                     },
                   ),
                 ),
@@ -408,7 +452,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 // Delete Button
                 IconButton(
                   tooltip: 'Delete Schedule',
-                  icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.error,
+                    size: 20,
+                  ),
                   onPressed: () => _confirmDeleteSchedule(item),
                   constraints: const BoxConstraints(),
                   padding: const EdgeInsets.only(left: 8),
@@ -426,13 +474,18 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                     item.courseName,
                     style: AppTextStyles.cardTitle.copyWith(
                       fontSize: 16,
-                      color: item.isActive ? AppColors.textPrimary : AppColors.textSecondary,
+                      color: item.isActive
+                          ? AppColors.textPrimary
+                          : AppColors.textSecondary,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(6),
@@ -456,7 +509,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             // Schedule Details
             Row(
               children: [
-                const Icon(Icons.meeting_room_outlined, size: 16, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.meeting_room_outlined,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   item.roomName,
@@ -467,7 +524,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   ),
                 ),
                 const SizedBox(width: 16),
-                const Icon(Icons.groups_outlined, size: 16, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.groups_outlined,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   item.classGroup,
@@ -481,7 +542,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(Icons.person_outline, size: 16, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.person_outline,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -498,7 +563,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(Icons.school_outlined, size: 16, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.school_outlined,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -529,7 +598,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   // TAB 2: PEMBLOKIRAN TANGGAL NONAKTIF / BLACKOUT DATES (FR-12)
   // ===========================================================================
 
-  Widget _buildBlackoutPeriodsTab(List<BlackoutPeriod> blackoutPeriods, List<Room> rooms) {
+  Widget _buildBlackoutPeriodsTab(
+    List<BlackoutPeriod> blackoutPeriods,
+    List<Room> rooms,
+  ) {
     // Terapkan filter status
     final filteredBlackouts = blackoutPeriods.where((b) {
       if (_blackoutFilter == 'active') return b.isActive;
@@ -553,12 +625,18 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 decoration: BoxDecoration(
                   color: AppColors.lavender.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                  ),
                 ),
                 child: const Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: AppColors.primary, size: 20),
+                    Icon(
+                      Icons.info_outline,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -662,7 +740,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: item.isActive ? AppColors.border : AppColors.border.withValues(alpha: 0.5),
+          color: item.isActive
+              ? AppColors.border
+              : AppColors.border.withValues(alpha: 0.5),
         ),
       ),
       child: Padding(
@@ -681,7 +761,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
 
                 // Scope Tag
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: item.appliesToAllRooms
                         ? AppColors.primary.withValues(alpha: 0.1)
@@ -692,9 +775,13 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        item.appliesToAllRooms ? Icons.public : Icons.meeting_room,
+                        item.appliesToAllRooms
+                            ? Icons.public
+                            : Icons.meeting_room,
                         size: 13,
-                        color: item.appliesToAllRooms ? AppColors.primary : Colors.amber.shade900,
+                        color: item.appliesToAllRooms
+                            ? AppColors.primary
+                            : Colors.amber.shade900,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -702,7 +789,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: item.appliesToAllRooms ? AppColors.primaryDark : Colors.amber.shade900,
+                          color: item.appliesToAllRooms
+                              ? AppColors.primaryDark
+                              : Colors.amber.shade900,
                         ),
                       ),
                     ],
@@ -728,7 +817,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               item.title,
               style: AppTextStyles.cardTitle.copyWith(
                 fontSize: 16,
-                color: item.isActive ? AppColors.textPrimary : AppColors.textSecondary,
+                color: item.isActive
+                    ? AppColors.textPrimary
+                    : AppColors.textSecondary,
               ),
             ),
             const SizedBox(height: 8),
@@ -743,7 +834,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.date_range_outlined, size: 16, color: AppColors.primary),
+                  const Icon(
+                    Icons.date_range_outlined,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -777,7 +872,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             // Footer: Created By & Action Hapus
             Row(
               children: [
-                const Icon(Icons.admin_panel_settings_outlined, size: 15, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.admin_panel_settings_outlined,
+                  size: 15,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -792,7 +891,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 TextButton.icon(
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.error,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                   ),
                   onPressed: () => _confirmDeleteBlackout(item),
                   icon: const Icon(Icons.delete_outline, size: 16),
@@ -815,9 +917,8 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
 
   void _showAddScheduleDialog(List<Room> rooms) {
     if (rooms.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No rooms available')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('No rooms available')));
       return;
     }
 
@@ -845,7 +946,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             );
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               title: Row(
                 children: [
                   Container(
@@ -854,13 +957,20 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                       color: AppColors.lavender,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.add_chart_outlined, color: AppColors.primary, size: 22),
+                    child: const Icon(
+                      Icons.add_chart_outlined,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
                       'Add Regular Schedule',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -876,19 +986,31 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                       children: [
                         const Text(
                           'Select Class Room *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<String>(
                           initialValue: selectedRoomId,
                           decoration: InputDecoration(
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                           ),
                           items: rooms.map((r) {
                             return DropdownMenuItem(
                               value: r.id,
-                              child: Text('${r.name} - ${r.building}', overflow: TextOverflow.ellipsis),
+                              child: Text(
+                                '${r.name} - ${r.building}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             );
                           }).toList(),
                           onChanged: (val) {
@@ -909,22 +1031,50 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                 children: [
                                   const Text(
                                     'Day *',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                   const SizedBox(height: 6),
                                   DropdownButtonFormField<int>(
                                     initialValue: selectedDay,
                                     decoration: InputDecoration(
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 12,
+                                          ),
                                     ),
                                     items: const [
-                                      DropdownMenuItem(value: 1, child: Text('Monday')),
-                                      DropdownMenuItem(value: 2, child: Text('Tuesday')),
-                                      DropdownMenuItem(value: 3, child: Text('Wednesday')),
-                                      DropdownMenuItem(value: 4, child: Text('Thursday')),
-                                      DropdownMenuItem(value: 5, child: Text('Friday')),
-                                      DropdownMenuItem(value: 6, child: Text('Saturday')),
+                                      DropdownMenuItem(
+                                        value: 1,
+                                        child: Text('Monday'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 2,
+                                        child: Text('Tuesday'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 3,
+                                        child: Text('Wednesday'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 4,
+                                        child: Text('Thursday'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 5,
+                                        child: Text('Friday'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 6,
+                                        child: Text('Saturday'),
+                                      ),
                                     ],
                                     onChanged: (val) {
                                       if (val != null) {
@@ -948,7 +1098,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                 children: [
                                   const Text(
                                     'Start Time *',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                   const SizedBox(height: 6),
                                   InkWell(
@@ -959,22 +1113,35 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                         initialTime: startTime,
                                       );
                                       if (picked != null) {
-                                        setDialogState(() => startTime = picked);
+                                        setDialogState(
+                                          () => startTime = picked,
+                                        );
                                       }
                                     },
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 12,
+                                      ),
                                       decoration: BoxDecoration(
-                                        border: Border.all(color: AppColors.border),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                        ),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Row(
                                         children: [
-                                          const Icon(Icons.access_time, size: 16, color: AppColors.primary),
+                                          const Icon(
+                                            Icons.access_time,
+                                            size: 16,
+                                            color: AppColors.primary,
+                                          ),
                                           const SizedBox(width: 8),
                                           Text(
                                             DateTimeUtils.formatTime(startTime),
-                                            style: const TextStyle(fontWeight: FontWeight.w600),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -990,7 +1157,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                 children: [
                                   const Text(
                                     'End Time *',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                   const SizedBox(height: 6),
                                   InkWell(
@@ -1005,18 +1176,29 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                       }
                                     },
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 12,
+                                      ),
                                       decoration: BoxDecoration(
-                                        border: Border.all(color: AppColors.border),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                        ),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Row(
                                         children: [
-                                          const Icon(Icons.access_time, size: 16, color: AppColors.primary),
+                                          const Icon(
+                                            Icons.access_time,
+                                            size: 16,
+                                            color: AppColors.primary,
+                                          ),
                                           const SizedBox(width: 8),
                                           Text(
                                             DateTimeUtils.formatTime(endTime),
-                                            style: const TextStyle(fontWeight: FontWeight.w600),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -1032,18 +1214,28 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         // Nama Mata Kuliah
                         const Text(
                           'Course Name *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: courseNameCtrl,
                           decoration: InputDecoration(
                             hintText: 'e.g. Mobile Application Programming',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                           ),
-                          validator: (val) =>
-                              val == null || val.trim().isEmpty ? 'Course name is required' : null,
+                          validator: (val) => val == null || val.trim().isEmpty
+                              ? 'Course name is required'
+                              : null,
                         ),
                         const SizedBox(height: 14),
 
@@ -1057,18 +1249,30 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                 children: [
                                   const Text(
                                     'Course Code *',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                   const SizedBox(height: 6),
                                   TextFormField(
                                     controller: courseCodeCtrl,
                                     decoration: InputDecoration(
                                       hintText: 'SE4803',
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 12,
+                                          ),
                                     ),
                                     validator: (val) =>
-                                        val == null || val.trim().isEmpty ? 'Required' : null,
+                                        val == null || val.trim().isEmpty
+                                        ? 'Required'
+                                        : null,
                                   ),
                                 ],
                               ),
@@ -1081,18 +1285,30 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                 children: [
                                   const Text(
                                     'Class / Group *',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                   const SizedBox(height: 6),
                                   TextFormField(
                                     controller: classGroupCtrl,
                                     decoration: InputDecoration(
                                       hintText: 'SE-48-01',
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 12,
+                                          ),
                                     ),
                                     validator: (val) =>
-                                        val == null || val.trim().isEmpty ? 'Required' : null,
+                                        val == null || val.trim().isEmpty
+                                        ? 'Required'
+                                        : null,
                                   ),
                                 ],
                               ),
@@ -1104,33 +1320,52 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         // Dosen Pengampu
                         const Text(
                           'Lecturer *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: lecturerCtrl,
                           decoration: InputDecoration(
                             hintText: 'Lecturer full name with title',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                           ),
-                          validator: (val) =>
-                              val == null || val.trim().isEmpty ? 'Lecturer name is required' : null,
+                          validator: (val) => val == null || val.trim().isEmpty
+                              ? 'Lecturer name is required'
+                              : null,
                         ),
                         const SizedBox(height: 14),
 
                         // Semester
                         const Text(
                           'Semester *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: semesterCtrl,
                           decoration: InputDecoration(
                             hintText: 'Even Semester 2024/2025',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -1141,13 +1376,18 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   onPressed: () {
                     if (formKey.currentState?.validate() ?? false) {
@@ -1174,7 +1414,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           backgroundColor: AppColors.success,
-                          content: Text('Schedule "${newSchedule.courseName}" saved'),
+                          content: Text(
+                            'Schedule "${newSchedule.courseName}" saved',
+                          ),
                         ),
                       );
                     }
@@ -1240,7 +1482,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
 
     final titleCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
-    final createdByCtrl = TextEditingController(text: 'Academic Administration Bureau (BAA)');
+    final createdByCtrl = TextEditingController(
+      text: 'Academic Administration Bureau (BAA)',
+    );
 
     showDialog(
       context: context,
@@ -1249,7 +1493,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               title: Row(
                 children: [
                   Container(
@@ -1258,13 +1504,20 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                       color: AppColors.errorLight,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.block, color: AppColors.error, size: 22),
+                    child: const Icon(
+                      Icons.block,
+                      color: AppColors.error,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
                       'Date Blackout',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -1281,7 +1534,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         // Cakupan Ruangan
                         const Text(
                           'Blocked Room Scope *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 8),
 
@@ -1292,15 +1549,26 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(10),
                                 onTap: () {
-                                  setDialogState(() => appliesToAllRooms = true);
+                                  setDialogState(
+                                    () => appliesToAllRooms = true,
+                                  );
                                 },
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 8,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: appliesToAllRooms ? AppColors.primary.withValues(alpha: 0.12) : AppColors.background,
+                                    color: appliesToAllRooms
+                                        ? AppColors.primary.withValues(
+                                            alpha: 0.12,
+                                          )
+                                        : AppColors.background,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: appliesToAllRooms ? AppColors.primary : AppColors.border,
+                                      color: appliesToAllRooms
+                                          ? AppColors.primary
+                                          : AppColors.border,
                                     ),
                                   ),
                                   child: Row(
@@ -1309,15 +1577,21 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                       Icon(
                                         Icons.public,
                                         size: 16,
-                                        color: appliesToAllRooms ? AppColors.primary : AppColors.textSecondary,
+                                        color: appliesToAllRooms
+                                            ? AppColors.primary
+                                            : AppColors.textSecondary,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
                                         'All Rooms',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          fontWeight: appliesToAllRooms ? FontWeight.w700 : FontWeight.w500,
-                                          color: appliesToAllRooms ? AppColors.primaryDark : AppColors.textPrimary,
+                                          fontWeight: appliesToAllRooms
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: appliesToAllRooms
+                                              ? AppColors.primaryDark
+                                              : AppColors.textPrimary,
                                         ),
                                       ),
                                     ],
@@ -1330,15 +1604,26 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(10),
                                 onTap: () {
-                                  setDialogState(() => appliesToAllRooms = false);
+                                  setDialogState(
+                                    () => appliesToAllRooms = false,
+                                  );
                                 },
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 8,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: !appliesToAllRooms ? AppColors.primary.withValues(alpha: 0.12) : AppColors.background,
+                                    color: !appliesToAllRooms
+                                        ? AppColors.primary.withValues(
+                                            alpha: 0.12,
+                                          )
+                                        : AppColors.background,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: !appliesToAllRooms ? AppColors.primary : AppColors.border,
+                                      color: !appliesToAllRooms
+                                          ? AppColors.primary
+                                          : AppColors.border,
                                     ),
                                   ),
                                   child: Row(
@@ -1347,15 +1632,21 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                                       Icon(
                                         Icons.meeting_room,
                                         size: 16,
-                                        color: !appliesToAllRooms ? AppColors.primary : AppColors.textSecondary,
+                                        color: !appliesToAllRooms
+                                            ? AppColors.primary
+                                            : AppColors.textSecondary,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
                                         'Specific Rooms',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          fontWeight: !appliesToAllRooms ? FontWeight.w700 : FontWeight.w500,
-                                          color: !appliesToAllRooms ? AppColors.primaryDark : AppColors.textPrimary,
+                                          fontWeight: !appliesToAllRooms
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: !appliesToAllRooms
+                                              ? AppColors.primaryDark
+                                              : AppColors.textPrimary,
                                         ),
                                       ),
                                     ],
@@ -1371,14 +1662,23 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         if (!appliesToAllRooms) ...[
                           const Text(
                             'Select Specific Room *',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
                             initialValue: selectedRoomId,
                             decoration: InputDecoration(
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
                             ),
                             items: rooms.map((r) {
                               return DropdownMenuItem(
@@ -1398,25 +1698,39 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         // Judul Periode Pemblokiran
                         const Text(
                           'Agenda Title / Blackout Reason *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: titleCtrl,
                           decoration: InputDecoration(
                             hintText: 'e.g. Midterm Week 2024/2025',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                           ),
-                          validator: (val) =>
-                              val == null || val.trim().isEmpty ? 'Blackout title is required' : null,
+                          validator: (val) => val == null || val.trim().isEmpty
+                              ? 'Blackout title is required'
+                              : null,
                         ),
                         const SizedBox(height: 14),
 
                         // Pemilihan Rentang Tanggal
                         const Text(
                           'Blackout Date Range *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         InkWell(
@@ -1436,7 +1750,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                             }
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                             decoration: BoxDecoration(
                               border: Border.all(color: AppColors.border),
                               borderRadius: BorderRadius.circular(12),
@@ -1444,15 +1761,26 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.date_range, color: AppColors.primary, size: 20),
+                                const Icon(
+                                  Icons.date_range,
+                                  color: AppColors.primary,
+                                  size: 20,
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     '${DateTimeUtils.formatDate(selectedDateRange.start)} - ${DateTimeUtils.formatDate(selectedDateRange.end)}',
-                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
-                                const Icon(Icons.edit_calendar_outlined, size: 18, color: AppColors.textSecondary),
+                                const Icon(
+                                  Icons.edit_calendar_outlined,
+                                  size: 18,
+                                  color: AppColors.textSecondary,
+                                ),
                               ],
                             ),
                           ),
@@ -1462,7 +1790,11 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                         // Alasan Detail
                         const Text(
                           'Description / Policy Notes *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         TextFormField(
@@ -1470,26 +1802,38 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                           maxLines: 3,
                           decoration: InputDecoration(
                             hintText: 'Explain why the room is disabled for booking...',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             contentPadding: const EdgeInsets.all(12),
                           ),
-                          validator: (val) =>
-                              val == null || val.trim().isEmpty ? 'Reason description is required' : null,
+                          validator: (val) => val == null || val.trim().isEmpty
+                              ? 'Reason description is required'
+                              : null,
                         ),
                         const SizedBox(height: 14),
 
                         // Unit Pembuat Kebijakan
                         const Text(
                           'Issued By / Unit *',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: createdByCtrl,
                           decoration: InputDecoration(
                             hintText: 'Academic Administration Bureau (BAA)',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -1500,13 +1844,18 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   onPressed: () {
                     if (formKey.currentState?.validate() ?? false) {
@@ -1539,7 +1888,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           backgroundColor: AppColors.success,
-                          content: Text('Blackout period "${newBlackout.title}" saved'),
+                          content: Text(
+                            'Blackout period "${newBlackout.title}" saved',
+                          ),
                         ),
                       );
                     }
@@ -1578,7 +1929,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   backgroundColor: AppColors.error,
-                  content: Text('Blackout "${item.title}" cancelled and deleted'),
+                  content: Text(
+                    'Blackout "${item.title}" cancelled and deleted',
+                  ),
                 ),
               );
             },
@@ -1623,7 +1976,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             const SizedBox(height: 8),
             Text(
               subtitle,
-              style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
+              style: AppTextStyles.body.copyWith(
+                color: AppColors.textSecondary,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -1631,8 +1986,13 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
               onPressed: onAction,
               icon: const Icon(Icons.add, size: 18),

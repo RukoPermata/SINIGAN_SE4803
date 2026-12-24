@@ -1,5 +1,6 @@
 // PIC: Rayazka - Booking Request Card Widget - FR-13
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/date_time_utils.dart';
@@ -7,11 +8,7 @@ import '../../../models/booking.dart';
 import '../../../core/widgets/status_badge.dart';
 
 class BookingRequestCard extends StatelessWidget {
-  const BookingRequestCard({
-    super.key,
-    required this.booking,
-    this.onTap,
-  });
+  const BookingRequestCard({super.key, required this.booking, this.onTap});
 
   final Booking booking;
   final VoidCallback? onTap;
@@ -19,68 +16,66 @@ class BookingRequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-        margin: const EdgeInsets.only(bottom: 12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeader(),
-                SizedBox(height: 16),
-                Divider(
-                  height: 1,
-                  color: AppColors.border,
-                ),
-                SizedBox(height: 14),
-                _buildBookingInformation(),
-                SizedBox(height: 16),
-                _buildPurposeSection(),
-              ],
-            ),
-          )
-        )
-      );
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(),
+              SizedBox(height: 16),
+              Divider(height: 1, color: AppColors.border),
+              SizedBox(height: 14),
+              _buildBookingInformation(),
+              SizedBox(height: 16),
+              _buildPurposeSection(),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // Widget Header, isinya identitas pemohon dan status permohonanan
-Widget _buildHeader() {
-  return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              booking.userName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.cardTitle,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'NIM ${booking.userNim}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.caption,
-            ),
-          ],
+  Widget _buildHeader() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                booking.userName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.cardTitle,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'NIM ${booking.userNim}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption,
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(width: 12),
-      StatusBadge(
-        status: booking.status.value,
-        customLabel: booking.status.label,
-      ),
-    ],
-  );
-}
+        const SizedBox(width: 12),
+        StatusBadge(
+          status: booking.status.value,
+          customLabel: booking.status.label,
+        ),
+      ],
+    );
+  }
+
   // Widget buat informasi booking
-    /*
+  /*
     * - Nama Ruangan
     * - Tanggal Booking
     * - Waktu Booking
@@ -134,10 +129,7 @@ Widget _buildHeader() {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Tujuan Kegiatan',
-                style: AppTextStyles.caption,
-              ),
+              const Text('Tujuan Kegiatan', style: AppTextStyles.caption),
               const SizedBox(height: 3),
               Text(
                 booking.purpose,
@@ -150,10 +142,7 @@ Widget _buildHeader() {
         ),
         if (onTap != null) ...[
           const SizedBox(width: 8),
-          const Icon(
-            Icons.chevron_right,
-            color: AppColors.textSecondary,
-          ),
+          const Icon(Icons.chevron_right, color: AppColors.textSecondary),
         ],
       ],
     );
@@ -177,28 +166,16 @@ class _BookingInfoRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(
-          icon,
-          size: 20,
-          color: AppColors.textSecondary,
-        ),
+        Icon(icon, size: 20, color: AppColors.textSecondary),
         const SizedBox(width: 10),
-        SizedBox(
-          width: 72,
-          child: Text(
-            label,
-            style: AppTextStyles.caption,
-          ),
-        ),
+        SizedBox(width: 72, child: Text(label, style: AppTextStyles.caption)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.body.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
       ],

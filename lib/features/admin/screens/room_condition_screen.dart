@@ -35,7 +35,6 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     return GetBuilder<MockDataStore>(
@@ -72,14 +71,12 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
                 _buildBookingList(
                   items: pendingReview,
                   isCompleted: false,
-                  emptyMessage:
-                      'No room sessions need verification right now.',
+                  emptyMessage: 'No room sessions need verification right now.',
                 ),
                 _buildBookingList(
                   items: completedReview,
                   isCompleted: true,
-                  emptyMessage:
-                      'No verified booking sessions yet.',
+                  emptyMessage: 'No verified booking sessions yet.',
                 ),
               ],
             ),

@@ -112,7 +112,10 @@ class ConditionInspectionCard extends StatelessWidget {
     );
   }
 
-  Widget _buildThumbnailBox({required String label, required String? imageUrl}) {
+  Widget _buildThumbnailBox({
+    required String label,
+    required String? imageUrl,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -147,11 +150,19 @@ class ConditionInspectionCard extends StatelessWidget {
     return Container(
       color: AppColors.lavender,
       alignment: Alignment.center,
-      child: const Icon(Icons.image_outlined, size: 24, color: AppColors.primary),
+      child: const Icon(
+        Icons.image_outlined,
+        size: 24,
+        color: AppColors.primary,
+      ),
     );
   }
 
-  Widget _buildAiSummaryBadge(String predicted, double confidence, bool isMatching) {
+  Widget _buildAiSummaryBadge(
+    String predicted,
+    double confidence,
+    bool isMatching,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -161,7 +172,9 @@ class ConditionInspectionCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isMatching ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+            isMatching
+                ? Icons.check_circle_outline
+                : Icons.warning_amber_rounded,
             size: 16,
             color: isMatching ? AppColors.success : AppColors.warning,
           ),
@@ -176,7 +189,11 @@ class ConditionInspectionCard extends StatelessWidget {
               ),
             ),
           ),
-          const Icon(Icons.chevron_right, size: 18, color: AppColors.textSecondary),
+          const Icon(
+            Icons.chevron_right,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
         ],
       ),
     );
