@@ -49,3 +49,16 @@ app.*.map.json
 
 # Private documents & internal notes
 private/
+
+# Computer Vision service (dataset, virtualenvs, checkpoints, training outputs)
+cv_service/.venv/
+cv_service/venv/
+cv_service/**/__pycache__/
+cv_service/dataset/*
+!cv_service/dataset/README.md
+cv_service/weights/*
+!cv_service/weights/.gitkeep
+cv_service/runs/
+cv_service/*.zip
+cv_service/.ipynb_checkpoints/
+cv_service/notebooks/.ipynb_checkpoints/
