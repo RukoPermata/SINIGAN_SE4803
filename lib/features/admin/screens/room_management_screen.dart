@@ -1137,8 +1137,9 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                         ),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) return 'Required';
-                          if (int.tryParse(v.trim()) == null)
+                          if (int.tryParse(v.trim()) == null) {
                             return 'Must be a number';
+                          }
                           return null;
                         },
                       ),
@@ -1154,8 +1155,9 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                         ),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) return 'Required';
-                          if (int.tryParse(v.trim()) == null)
+                          if (int.tryParse(v.trim()) == null) {
                             return 'Must be a number';
+                          }
                           return null;
                         },
                       ),
