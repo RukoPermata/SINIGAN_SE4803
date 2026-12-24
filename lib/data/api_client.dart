@@ -7,30 +7,23 @@ import '../models/booking.dart';
 import '../models/regular_schedule.dart';
 import '../models/room.dart';
 import '../models/user_profile.dart';
+import 'services/transport.dart';
 
-class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
-}
+export 'services/transport.dart'
+    show ApiErrorKind, ApiException, SessionContext;
 
 class ApiClient extends GetConnect {
   ApiClient._internal() {
     httpClient.baseUrl = ApiConstants.baseUrl;
     httpClient.timeout = const Duration(seconds: 15);
-
-    httpClient.addRequestModifier<dynamic>((request) {
-      request.headers['Accept'] = 'application/json';
-      if (_accessToken != null && _accessToken!.isNotEmpty) {
-        request.headers['Authorization'] = 'Bearer $_accessToken';
-      }
-      return request;
-    });
+    _transport = ApiTransport(
+      connect: this,
+      session: () =>
+          SessionContext(sessionId: 'api-client', accessToken: _accessToken),
+    );
   }
+
+  late final ApiTransport _transport;
 
   static final ApiClient instance = ApiClient._internal();
 
@@ -49,43 +42,32 @@ class ApiClient extends GetConnect {
     _refreshToken = null;
   }
 
-  String extractErrorMessage(Response<dynamic> res) {
-    final body = res.body;
-    if (body is Map<String, dynamic>) {
-      final msg = body['message'];
-      if (msg is List && msg.isNotEmpty) {
-        return msg.map((e) => e.toString()).join(', ');
-      }
-      if (msg is String && msg.isNotEmpty) {
-        return msg;
-      }
-    }
-    if (res.statusText != null && res.statusText!.isNotEmpty) {
-      return res.statusText!;
-    }
-    return 'Request failed (${res.statusCode ?? 'network error'})';
-  }
+  String extractErrorMessage(Response<dynamic> res) =>
+      ApiTransport.payloadMessage(res);
 
-  Future<Response<dynamic>> _withRefresh(
-    Future<Response<dynamic>> Function() call,
-  ) async {
-    var res = await call();
-    if (res.statusCode == 401 &&
-        _refreshToken != null &&
-        _refreshToken!.isNotEmpty) {
-      final refreshed = await _tryRefresh();
-      if (refreshed) {
-        res = await call();
+  Future<T> _withRefresh<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on ApiException catch (error) {
+      if (error.kind != ApiErrorKind.authentication ||
+          _refreshToken == null ||
+          _refreshToken!.isEmpty) {
+        rethrow;
       }
+      final refreshed = await _tryRefresh();
+      if (!refreshed) rethrow;
+      return call();
     }
-    return res;
   }
 
   Future<bool> _tryRefresh() async {
     try {
-      final res = await post('/auth/refresh', {'refreshToken': _refreshToken});
-      if (!res.isOk || res.body is! Map<String, dynamic>) return false;
-      final body = res.body as Map<String, dynamic>;
+      final body = await _transport.publicRequest<Map<String, dynamic>>(
+        'post',
+        '/auth/refresh',
+        body: {'refreshToken': _refreshToken},
+        parse: (b) => b as Map<String, dynamic>,
+      );
       final newAccess = body['accessToken'] as String?;
       final newRefresh = body['refreshToken'] as String?;
       if (newAccess == null || newRefresh == null) return false;
@@ -100,23 +82,17 @@ class ApiClient extends GetConnect {
     }
   }
 
-  T _unwrap<T>(Response<dynamic> res, T Function(dynamic body) parser) {
-    if (!res.isOk) {
-      throw ApiException(extractErrorMessage(res), statusCode: res.statusCode);
-    }
-    return parser(res.body);
-  }
-
   // ==========================================
   // AUTH
   // ==========================================
 
-  Future<Map<String, dynamic>> login(String identity, String password) async {
-    final res = await post('/auth/login', {
-      'identity': identity,
-      'password': password,
-    });
-    return _unwrap(res, (b) => b as Map<String, dynamic>);
+  Future<Map<String, dynamic>> login(String identity, String password) {
+    return _transport.publicRequest<Map<String, dynamic>>(
+      'post',
+      '/auth/login',
+      body: {'identity': identity, 'password': password},
+      parse: (b) => b as Map<String, dynamic>,
+    );
   }
 
   Future<Map<String, dynamic>> register({
@@ -125,252 +101,286 @@ class ApiClient extends GetConnect {
     required String email,
     required String password,
     required String role,
-  }) async {
-    final res = await post('/auth/register', {
-      'name': name,
-      'identityNumber': identityNumber,
-      'email': email,
-      'password': password,
-      'role': role,
-    });
-    return _unwrap(res, (b) => b as Map<String, dynamic>);
-  }
-
-  Future<void> logout(String? refreshToken) async {
-    try {
-      await _withRefresh(
-        () => post('/auth/logout', {'refreshToken': ?refreshToken}),
-      );
-    } catch (_) {
-      // Best-effort server logout
-    }
-  }
-
-  Future<UserProfile> getMe() async {
-    final res = await _withRefresh(() => get('/auth/me'));
-    return _unwrap(res, (b) => UserProfile.fromJson(b as Map<String, dynamic>));
-  }
-
-  Future<UserProfile> updatePreferences(bool notificationsEnabled) async {
-    final res = await _withRefresh(
-      () => patch('/auth/me/preferences', {
-        'notificationsEnabled': notificationsEnabled,
-      }),
+  }) {
+    return _transport.publicRequest<Map<String, dynamic>>(
+      'post',
+      '/auth/register',
+      body: {
+        'name': name,
+        'identityNumber': identityNumber,
+        'email': email,
+        'password': password,
+        'role': role,
+      },
+      parse: (b) => b as Map<String, dynamic>,
     );
-    return _unwrap(res, (b) => UserProfile.fromJson(b as Map<String, dynamic>));
+  }
+
+  Future<void> logout(String? refreshToken) => _transport.logout(refreshToken);
+
+  Future<UserProfile> getMe() {
+    return _withRefresh(
+      () => _transport.request<UserProfile>(
+        'get',
+        '/auth/me',
+        parse: (b) => UserProfile.fromJson(b as Map<String, dynamic>),
+      ),
+    );
+  }
+
+  Future<UserProfile> updatePreferences(bool notificationsEnabled) {
+    return _withRefresh(
+      () => _transport.request<UserProfile>(
+        'patch',
+        '/auth/me/preferences',
+        body: {'notificationsEnabled': notificationsEnabled},
+        parse: (b) => UserProfile.fromJson(b as Map<String, dynamic>),
+      ),
+    );
   }
 
   // ==========================================
   // ROOMS
   // ==========================================
 
-  Future<List<Room>> getRooms() async {
-    final res = await _withRefresh(() => get('/rooms'));
-    return _unwrap(
-      res,
-      (b) => (b as List<dynamic>)
-          .map((e) => Room.fromJson(e as Map<String, dynamic>))
-          .toList(),
+  Future<List<Room>> getRooms() {
+    return _withRefresh(
+      () => _transport.request<List<Room>>(
+        'get',
+        '/rooms',
+        parse: (b) => (b as List<dynamic>)
+            .map((e) => Room.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      ),
     );
   }
 
-  Future<Room> createRoom(Room room) async {
-    final res = await _withRefresh(
-      () => post('/rooms', {
-        'name': room.name,
-        'building': room.building,
-        'floor': room.floor,
-        'capacity': room.capacity,
-        'facilities': room.facilities,
-        'imageUrl': room.imageUrl,
-        'isActive': room.isActive,
-        'targetLayout': room.targetLayout,
-        'description': room.description,
-        'locationNotes': room.locationNotes,
-        if (room.latitude != null) 'latitude': room.latitude,
-        if (room.longitude != null) 'longitude': room.longitude,
-      }),
+  Future<Room> createRoom(Room room) {
+    return _withRefresh(
+      () => _transport.request<Room>(
+        'post',
+        '/rooms',
+        body: {
+          'name': room.name,
+          'building': room.building,
+          'floor': room.floor,
+          'capacity': room.capacity,
+          'facilities': room.facilities,
+          'imageUrl': room.imageUrl,
+          'isActive': room.isActive,
+          'targetLayout': room.targetLayout,
+          'description': room.description,
+          'locationNotes': room.locationNotes,
+          if (room.latitude != null) 'latitude': room.latitude,
+          if (room.longitude != null) 'longitude': room.longitude,
+        },
+        parse: (b) => Room.fromJson(b as Map<String, dynamic>),
+      ),
     );
-    return _unwrap(res, (b) => Room.fromJson(b as Map<String, dynamic>));
   }
 
-  Future<Room> updateRoom(Room room) async {
-    final res = await _withRefresh(
-      () => patch('/rooms/${room.id}', {
-        'name': room.name,
-        'building': room.building,
-        'floor': room.floor,
-        'capacity': room.capacity,
-        'facilities': room.facilities,
-        'imageUrl': room.imageUrl,
-        'isActive': room.isActive,
-        'targetLayout': room.targetLayout,
-        'description': room.description,
-        'locationNotes': room.locationNotes,
-        if (room.latitude != null) 'latitude': room.latitude,
-        if (room.longitude != null) 'longitude': room.longitude,
-      }),
+  Future<Room> updateRoom(Room room) {
+    return _withRefresh(
+      () => _transport.request<Room>(
+        'patch',
+        '/rooms/${room.id}',
+        body: {
+          'name': room.name,
+          'building': room.building,
+          'floor': room.floor,
+          'capacity': room.capacity,
+          'facilities': room.facilities,
+          'imageUrl': room.imageUrl,
+          'isActive': room.isActive,
+          'targetLayout': room.targetLayout,
+          'description': room.description,
+          'locationNotes': room.locationNotes,
+          if (room.latitude != null) 'latitude': room.latitude,
+          if (room.longitude != null) 'longitude': room.longitude,
+        },
+        parse: (b) => Room.fromJson(b as Map<String, dynamic>),
+      ),
     );
-    return _unwrap(res, (b) => Room.fromJson(b as Map<String, dynamic>));
   }
 
-  Future<Room> toggleRoomStatus(String id) async {
-    final res = await _withRefresh(() => patch('/rooms/$id/toggle-status', {}));
-    return _unwrap(res, (b) => Room.fromJson(b as Map<String, dynamic>));
+  Future<Room> toggleRoomStatus(String id) {
+    return _withRefresh(
+      () => _transport.request<Room>(
+        'patch',
+        '/rooms/$id/toggle-status',
+        body: {},
+        parse: (b) => Room.fromJson(b as Map<String, dynamic>),
+      ),
+    );
   }
 
-  Future<void> deleteRoom(String id) async {
-    final res = await _withRefresh(() => delete('/rooms/$id'));
-    _unwrap(res, (_) => null);
+  Future<void> deleteRoom(String id) {
+    return _withRefresh(
+      () => _transport.request<void>('delete', '/rooms/$id', parse: (_) {}),
+    );
   }
 
   // ==========================================
   // SCHEDULES
   // ==========================================
 
-  Future<List<RegularSchedule>> getSchedules() async {
-    final res = await _withRefresh(() => get('/schedules'));
-    return _unwrap(
-      res,
-      (b) => (b as List<dynamic>)
-          .map((e) => RegularSchedule.fromJson(e as Map<String, dynamic>))
-          .toList(),
+  Future<List<RegularSchedule>> getSchedules() {
+    return _withRefresh(
+      () => _transport.request<List<RegularSchedule>>(
+        'get',
+        '/schedules',
+        parse: (b) => (b as List<dynamic>)
+            .map((e) => RegularSchedule.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      ),
     );
   }
 
-  Future<RegularSchedule> createSchedule(RegularSchedule schedule) async {
-    final res = await _withRefresh(
-      () => post('/schedules', {
-        'roomId': schedule.roomId,
-        'courseCode': schedule.courseCode,
-        'courseName': schedule.courseName,
-        'lecturerName': schedule.lecturerName,
-        'classGroup': schedule.classGroup,
-        'dayOfWeek': schedule.dayOfWeek,
-        'startTime': schedule.startTime,
-        'endTime': schedule.endTime,
-        'semester': schedule.semester,
-        'isActive': schedule.isActive,
-      }),
-    );
-    return _unwrap(
-      res,
-      (b) => RegularSchedule.fromJson(b as Map<String, dynamic>),
-    );
-  }
-
-  Future<RegularSchedule> updateSchedule(RegularSchedule schedule) async {
-    final res = await _withRefresh(
-      () => patch('/schedules/${schedule.id}', {
-        'roomId': schedule.roomId,
-        'courseCode': schedule.courseCode,
-        'courseName': schedule.courseName,
-        'lecturerName': schedule.lecturerName,
-        'classGroup': schedule.classGroup,
-        'dayOfWeek': schedule.dayOfWeek,
-        'startTime': schedule.startTime,
-        'endTime': schedule.endTime,
-        'semester': schedule.semester,
-        'isActive': schedule.isActive,
-      }),
-    );
-    return _unwrap(
-      res,
-      (b) => RegularSchedule.fromJson(b as Map<String, dynamic>),
+  Future<RegularSchedule> createSchedule(RegularSchedule schedule) {
+    return _withRefresh(
+      () => _transport.request<RegularSchedule>(
+        'post',
+        '/schedules',
+        body: {
+          'roomId': schedule.roomId,
+          'courseCode': schedule.courseCode,
+          'courseName': schedule.courseName,
+          'lecturerName': schedule.lecturerName,
+          'classGroup': schedule.classGroup,
+          'dayOfWeek': schedule.dayOfWeek,
+          'startTime': schedule.startTime,
+          'endTime': schedule.endTime,
+          'semester': schedule.semester,
+          'isActive': schedule.isActive,
+        },
+        parse: (b) => RegularSchedule.fromJson(b as Map<String, dynamic>),
+      ),
     );
   }
 
-  Future<RegularSchedule> toggleScheduleStatus(String id) async {
-    final res = await _withRefresh(
-      () => patch('/schedules/$id/toggle-status', {}),
-    );
-    return _unwrap(
-      res,
-      (b) => RegularSchedule.fromJson(b as Map<String, dynamic>),
+  Future<RegularSchedule> updateSchedule(RegularSchedule schedule) {
+    return _withRefresh(
+      () => _transport.request<RegularSchedule>(
+        'patch',
+        '/schedules/${schedule.id}',
+        body: {
+          'roomId': schedule.roomId,
+          'courseCode': schedule.courseCode,
+          'courseName': schedule.courseName,
+          'lecturerName': schedule.lecturerName,
+          'classGroup': schedule.classGroup,
+          'dayOfWeek': schedule.dayOfWeek,
+          'startTime': schedule.startTime,
+          'endTime': schedule.endTime,
+          'semester': schedule.semester,
+          'isActive': schedule.isActive,
+        },
+        parse: (b) => RegularSchedule.fromJson(b as Map<String, dynamic>),
+      ),
     );
   }
 
-  Future<void> deleteSchedule(String id) async {
-    final res = await _withRefresh(() => delete('/schedules/$id'));
-    _unwrap(res, (_) => null);
+  Future<RegularSchedule> toggleScheduleStatus(String id) {
+    return _withRefresh(
+      () => _transport.request<RegularSchedule>(
+        'patch',
+        '/schedules/$id/toggle-status',
+        body: {},
+        parse: (b) => RegularSchedule.fromJson(b as Map<String, dynamic>),
+      ),
+    );
+  }
+
+  Future<void> deleteSchedule(String id) {
+    return _withRefresh(
+      () => _transport.request<void>('delete', '/schedules/$id', parse: (_) {}),
+    );
   }
 
   // ==========================================
   // BLACKOUTS
   // ==========================================
 
-  Future<List<BlackoutPeriod>> getBlackouts() async {
-    final res = await _withRefresh(() => get('/blackouts'));
-    return _unwrap(
-      res,
-      (b) => (b as List<dynamic>)
-          .map((e) => BlackoutPeriod.fromJson(e as Map<String, dynamic>))
-          .toList(),
+  Future<List<BlackoutPeriod>> getBlackouts() {
+    return _withRefresh(
+      () => _transport.request<List<BlackoutPeriod>>(
+        'get',
+        '/blackouts',
+        parse: (b) => (b as List<dynamic>)
+            .map((e) => BlackoutPeriod.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      ),
     );
   }
 
-  Future<BlackoutPeriod> createBlackout(BlackoutPeriod period) async {
-    final res = await _withRefresh(
-      () => post('/blackouts', {
-        'roomId': period.roomId,
-        'title': period.title,
-        'reason': period.reason,
-        'startDate': period.startDate.toUtc().toIso8601String(),
-        'endDate': period.endDate.toUtc().toIso8601String(),
-        'isActive': period.isActive,
-        'createdBy': period.createdBy,
-      }),
-    );
-    return _unwrap(
-      res,
-      (b) => BlackoutPeriod.fromJson(b as Map<String, dynamic>),
-    );
-  }
-
-  Future<BlackoutPeriod> updateBlackout(BlackoutPeriod period) async {
-    final res = await _withRefresh(
-      () => patch('/blackouts/${period.id}', {
-        'roomId': period.roomId,
-        'title': period.title,
-        'reason': period.reason,
-        'startDate': period.startDate.toUtc().toIso8601String(),
-        'endDate': period.endDate.toUtc().toIso8601String(),
-        'isActive': period.isActive,
-        'createdBy': period.createdBy,
-      }),
-    );
-    return _unwrap(
-      res,
-      (b) => BlackoutPeriod.fromJson(b as Map<String, dynamic>),
+  Future<BlackoutPeriod> createBlackout(BlackoutPeriod period) {
+    return _withRefresh(
+      () => _transport.request<BlackoutPeriod>(
+        'post',
+        '/blackouts',
+        body: {
+          'roomId': period.roomId,
+          'title': period.title,
+          'reason': period.reason,
+          'startDate': period.startDate.toUtc().toIso8601String(),
+          'endDate': period.endDate.toUtc().toIso8601String(),
+          'isActive': period.isActive,
+          'createdBy': period.createdBy,
+        },
+        parse: (b) => BlackoutPeriod.fromJson(b as Map<String, dynamic>),
+      ),
     );
   }
 
-  Future<BlackoutPeriod> toggleBlackoutStatus(String id) async {
-    final res = await _withRefresh(
-      () => patch('/blackouts/$id/toggle-status', {}),
-    );
-    return _unwrap(
-      res,
-      (b) => BlackoutPeriod.fromJson(b as Map<String, dynamic>),
+  Future<BlackoutPeriod> updateBlackout(BlackoutPeriod period) {
+    return _withRefresh(
+      () => _transport.request<BlackoutPeriod>(
+        'patch',
+        '/blackouts/${period.id}',
+        body: {
+          'roomId': period.roomId,
+          'title': period.title,
+          'reason': period.reason,
+          'startDate': period.startDate.toUtc().toIso8601String(),
+          'endDate': period.endDate.toUtc().toIso8601String(),
+          'isActive': period.isActive,
+          'createdBy': period.createdBy,
+        },
+        parse: (b) => BlackoutPeriod.fromJson(b as Map<String, dynamic>),
+      ),
     );
   }
 
-  Future<void> deleteBlackout(String id) async {
-    final res = await _withRefresh(() => delete('/blackouts/$id'));
-    _unwrap(res, (_) => null);
+  Future<BlackoutPeriod> toggleBlackoutStatus(String id) {
+    return _withRefresh(
+      () => _transport.request<BlackoutPeriod>(
+        'patch',
+        '/blackouts/$id/toggle-status',
+        body: {},
+        parse: (b) => BlackoutPeriod.fromJson(b as Map<String, dynamic>),
+      ),
+    );
+  }
+
+  Future<void> deleteBlackout(String id) {
+    return _withRefresh(
+      () => _transport.request<void>('delete', '/blackouts/$id', parse: (_) {}),
+    );
   }
 
   // ==========================================
   // BOOKINGS
   // ==========================================
 
-  Future<List<Booking>> getBookings() async {
-    final res = await _withRefresh(() => get('/bookings'));
-    return _unwrap(
-      res,
-      (b) => (b as List<dynamic>)
-          .map((e) => Booking.fromJson(e as Map<String, dynamic>))
-          .toList(),
+  Future<List<Booking>> getBookings() {
+    return _withRefresh(
+      () => _transport.request<List<Booking>>(
+        'get',
+        '/bookings',
+        parse: (b) => (b as List<dynamic>)
+            .map((e) => Booking.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      ),
     );
   }
 
@@ -380,94 +390,140 @@ class ApiClient extends GetConnect {
     required String startTime,
     required String endTime,
     required String purpose,
-  }) async {
+  }) {
     final dateStr =
         '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    final res = await _withRefresh(
-      () => post('/bookings', {
-        'roomId': roomId,
-        'date': dateStr,
-        'startTime': startTime,
-        'endTime': endTime,
-        'purpose': purpose,
-      }),
+    return _withRefresh(
+      () => _transport.request<Booking>(
+        'post',
+        '/bookings',
+        body: {
+          'roomId': roomId,
+          'date': dateStr,
+          'startTime': startTime,
+          'endTime': endTime,
+          'purpose': purpose,
+        },
+        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+      ),
     );
-    return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
   }
 
-  Future<Booking> approveBooking(String id) async {
-    final res = await _withRefresh(() => patch('/bookings/$id/approve', {}));
-    return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
+  Future<Booking> approveBooking(String id) {
+    return _withRefresh(
+      () => _transport.request<Booking>(
+        'patch',
+        '/bookings/$id/approve',
+        body: {},
+        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+      ),
+    );
   }
 
-  Future<Booking> rejectBooking(String id, String reason) async {
-    final res = await _withRefresh(
-      () => patch('/bookings/$id/reject', {'rejectionReason': reason}),
+  Future<Booking> rejectBooking(String id, String reason) {
+    return _withRefresh(
+      () => _transport.request<Booking>(
+        'patch',
+        '/bookings/$id/reject',
+        body: {'rejectionReason': reason},
+        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+      ),
     );
-    return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
   }
 
   Future<Booking> updateBookingPhotos(
     String id, {
     String? beforePhotoUrl,
     String? afterPhotoUrl,
-  }) async {
-    final res = await _withRefresh(
-      () => patch('/bookings/$id/photos', {
-        'beforePhotoUrl': ?beforePhotoUrl,
-        'afterPhotoUrl': ?afterPhotoUrl,
-      }),
+  }) {
+    return _withRefresh(
+      () => _transport.request<Booking>(
+        'patch',
+        '/bookings/$id/photos',
+        body: {
+          'beforePhotoUrl': ?beforePhotoUrl,
+          'afterPhotoUrl': ?afterPhotoUrl,
+        },
+        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+      ),
     );
-    return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
   }
 
   Future<Booking> inspectBooking(
     String id, {
     required String inspectionStatus,
     String? inspectionNotes,
-  }) async {
-    final res = await _withRefresh(
-      () => patch('/bookings/$id/inspection', {
-        'inspectionStatus': inspectionStatus,
-        'inspectionNotes': ?inspectionNotes,
-      }),
+  }) {
+    return _withRefresh(
+      () => _transport.request<Booking>(
+        'patch',
+        '/bookings/$id/inspection',
+        body: {
+          'inspectionStatus': inspectionStatus,
+          'inspectionNotes': ?inspectionNotes,
+        },
+        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+      ),
     );
-    return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
   }
 
   // ==========================================
   // NOTIFICATIONS
   // ==========================================
 
-  Future<({List<AppNotification> items, int unreadCount})>
-  getNotifications() async {
-    final res = await _withRefresh(() => get('/notifications'));
-    return _unwrap(res, (b) {
-      final map = b as Map<String, dynamic>;
-      final items = (map['items'] as List<dynamic>? ?? [])
-          .map((e) => AppNotification.fromJson(e as Map<String, dynamic>))
-          .toList();
-      final unreadCount = (map['unreadCount'] as num?)?.toInt() ?? 0;
-      return (items: items, unreadCount: unreadCount);
-    });
+  Future<({List<AppNotification> items, int unreadCount})> getNotifications() {
+    return _withRefresh(
+      () =>
+          _transport.request<({List<AppNotification> items, int unreadCount})>(
+            'get',
+            '/notifications',
+            parse: (b) {
+              final map = b as Map<String, dynamic>;
+              final items = (map['items'] as List<dynamic>? ?? [])
+                  .map(
+                    (e) => AppNotification.fromJson(e as Map<String, dynamic>),
+                  )
+                  .toList();
+              final unreadCount = (map['unreadCount'] as num?)?.toInt() ?? 0;
+              return (items: items, unreadCount: unreadCount);
+            },
+          ),
+    );
   }
 
-  Future<void> markNotificationRead(String id) async {
-    final res = await _withRefresh(() => patch('/notifications/$id/read', {}));
-    _unwrap(res, (_) => null);
+  Future<void> markNotificationRead(String id) {
+    return _withRefresh(
+      () => _transport.request<void>(
+        'patch',
+        '/notifications/$id/read',
+        body: {},
+        parse: (_) {},
+      ),
+    );
   }
 
-  Future<void> markAllNotificationsRead() async {
-    final res = await _withRefresh(() => patch('/notifications/read-all', {}));
-    _unwrap(res, (_) => null);
+  Future<void> markAllNotificationsRead() {
+    return _withRefresh(
+      () => _transport.request<void>(
+        'patch',
+        '/notifications/read-all',
+        body: {},
+        parse: (_) {},
+      ),
+    );
   }
 
   // ==========================================
   // DASHBOARD
   // ==========================================
 
-  Future<Map<String, dynamic>> getDashboardStats() async {
-    final res = await _withRefresh(() => get('/dashboard/stats'));
-    return _unwrap(res, (b) => b as Map<String, dynamic>);
+  Future<Map<String, dynamic>> getDashboardStats() {
+    return _withRefresh(
+      () => _transport.request<Map<String, dynamic>>(
+        'get',
+        '/dashboard/stats',
+        parse: (b) => b as Map<String, dynamic>,
+      ),
+    );
   }
 }
