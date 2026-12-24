@@ -21,11 +21,14 @@ class RoomDetailScreen extends StatelessWidget {
       init: MockDataStore.instance,
       builder: (store) {
         final current = store.getRoomById(room.id) ?? room;
-        final todaySchedules = store
-            .getSchedulesByRoomId(current.id)
-            .where((s) => s.isActive && s.dayOfWeek == DateTime.now().weekday)
-            .toList()
-          ..sort((a, b) => a.startTime.compareTo(b.startTime));
+        final todaySchedules =
+            store
+                .getSchedulesByRoomId(current.id)
+                .where(
+                  (s) => s.isActive && s.dayOfWeek == DateTime.now().weekday,
+                )
+                .toList()
+              ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
         return Scaffold(
           appBar: AppBar(title: Text(current.name)),
@@ -126,7 +129,10 @@ class RoomDetailScreen extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             room.building,
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -141,7 +147,11 @@ class RoomDetailScreen extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.location_on_outlined, size: 16, color: AppColors.primary),
+                const Icon(
+                  Icons.location_on_outlined,
+                  size: 16,
+                  color: AppColors.primary,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -170,7 +180,10 @@ class RoomDetailScreen extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             label,
-            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -217,7 +230,11 @@ class RoomDetailScreen extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.check_circle_outline, size: 15, color: AppColors.primary),
+              const Icon(
+                Icons.check_circle_outline,
+                size: 15,
+                color: AppColors.primary,
+              ),
               const SizedBox(width: 6),
               Text(
                 f,
@@ -278,7 +295,11 @@ class RoomDetailScreen extends StatelessWidget {
         ),
         child: const Row(
           children: [
-            Icon(Icons.check_circle_outline, color: AppColors.success, size: 18),
+            Icon(
+              Icons.check_circle_outline,
+              color: AppColors.success,
+              size: 18,
+            ),
             SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -303,7 +324,10 @@ class RoomDetailScreen extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.warningLight,
                   borderRadius: BorderRadius.circular(8),
@@ -363,8 +387,7 @@ class RoomDetailScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () =>
-                      Get.to(() => RoomCalendarScreen(room: room)),
+                  onPressed: () => Get.to(() => RoomCalendarScreen(room: room)),
                   icon: const Icon(Icons.calendar_month_outlined, size: 18),
                   label: const Text('Check Free Hours'),
                   style: OutlinedButton.styleFrom(

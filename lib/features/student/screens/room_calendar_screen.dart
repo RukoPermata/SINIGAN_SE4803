@@ -55,9 +55,7 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
         children: [
           _buildDayStrip(),
           _buildLegend(),
-          Expanded(
-            child: _buildSlotGrid(store),
-          ),
+          Expanded(child: _buildSlotGrid(store)),
         ],
       ),
     );
@@ -94,7 +92,9 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white70 : AppColors.textSecondary,
+                      color: selected
+                          ? Colors.white70
+                          : AppColors.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -154,11 +154,16 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
       final startLabel = '${hour.toString().padLeft(2, '0')}:00';
       final endLabel = '${(hour + 1).toString().padLeft(2, '0')}:00';
 
-      final slotStart =
-          DateTime(_selectedDay.year, _selectedDay.month, _selectedDay.day, hour);
+      final slotStart = DateTime(
+        _selectedDay.year,
+        _selectedDay.month,
+        _selectedDay.day,
+        hour,
+      );
       final isPast = slotStart.isBefore(DateTime.now());
       final available =
-          !isPast && store.isSlotAvailable(widget.room.id, _selectedDay, startMin, endMin);
+          !isPast &&
+          store.isSlotAvailable(widget.room.id, _selectedDay, startMin, endMin);
 
       slots.add(
         _buildSlotRow(
@@ -168,13 +173,13 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
           isPast: isPast,
           onTap: available
               ? () => Get.to(
-                    () => BookingFormScreen(
-                      room: widget.room,
-                      initialDate: _selectedDay,
-                      initialStart: startLabel,
-                      initialEnd: endLabel,
-                    ),
-                  )
+                  () => BookingFormScreen(
+                    room: widget.room,
+                    initialDate: _selectedDay,
+                    initialStart: startLabel,
+                    initialEnd: endLabel,
+                  ),
+                )
               : null,
         ),
       );
@@ -220,9 +225,7 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: available
-            ? AppColors.successLight
-            : AppColors.surface,
+        color: available ? AppColors.successLight : AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -232,7 +235,9 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: available ? AppColors.success.withValues(alpha: 0.4) : AppColors.border,
+                color: available
+                    ? AppColors.success.withValues(alpha: 0.4)
+                    : AppColors.border,
               ),
             ),
             child: Row(
@@ -254,7 +259,10 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
                       Container(
                         width: 8,
                         height: 8,
-                        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -280,8 +288,11 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
                         ),
                       ),
                       SizedBox(width: 4),
-                      Icon(Icons.arrow_forward_rounded,
-                          size: 16, color: AppColors.success),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: AppColors.success,
+                      ),
                     ],
                   ),
               ],

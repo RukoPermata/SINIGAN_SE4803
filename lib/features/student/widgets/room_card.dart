@@ -65,7 +65,10 @@ class RoomCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        _buildInfo(Icons.stairs_outlined, 'Lantai ${room.floor}'),
+                        _buildInfo(
+                          Icons.stairs_outlined,
+                          'Lantai ${room.floor}',
+                        ),
                         const SizedBox(width: 12),
                         _buildInfo(
                           Icons.people_outline,

@@ -79,8 +79,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   const SizedBox(height: 6),
                   const Text(
                     'Manage your account and preferences.',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 28),
                   ProfileIdentityCard(
@@ -114,7 +116,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  _buildQuotaCard(used: used, limit: limit, remaining: remaining),
+                  _buildQuotaCard(
+                    used: used,
+                    limit: limit,
+                    remaining: remaining,
+                  ),
                   const SizedBox(height: 28),
                   const ProfileSectionTitle('Settings'),
                   const SizedBox(height: 12),
@@ -144,7 +150,9 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     child: Text(
                       'SINI-GAN • Campus Room Booking',
                       style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 11),
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                 ],
@@ -212,8 +220,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           const SizedBox(height: 8),
           Text(
             '$remaining bookings remaining this month',
-            style:
-                const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 11,
+            ),
           ),
         ],
       ),
