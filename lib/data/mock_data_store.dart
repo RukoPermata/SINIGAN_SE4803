@@ -8,6 +8,7 @@ import '../models/blackout_period.dart';
 import '../models/booking.dart';
 import '../models/regular_schedule.dart';
 import '../models/room.dart';
+import 'api_client.dart';
 import 'api_ports.dart';
 import 'auth_store.dart';
 import 'repositories/session_repository.dart';
@@ -304,14 +305,37 @@ class MockDataStore extends GetxController {
     }
   }
 
-  /// Menghapus ruangan dari master data
-  void deleteRoom(String roomId) {
+  /// Menghapus ruangan dari master data setelah server mengonfirmasi.
+  ///
+  /// A refused deletion (e.g. 409 conflict) rethrows and keeps local rows. A
+  /// lost response rereads the room list to confirm absence before dropping
+  /// cascaded classes and room closures (global closures are never removed).
+  Future<void> deleteRoom(String roomId) async {
+    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      final session = SessionRepository.generation;
+      try {
+        await _api.deleteRoom(roomId);
+      } on ApiException catch (error) {
+        if (error.kind == ApiErrorKind.conflict ||
+            error.kind == ApiErrorKind.validation ||
+            error.kind == ApiErrorKind.authentication ||
+            error.kind == ApiErrorKind.forbidden) {
+          rethrow;
+        }
+        if (error.kind != ApiErrorKind.notFound) {
+          // Response was lost or failed: reread before assuming absence.
+          final rooms = await _api.getRooms();
+          if (!SessionRepository.isCurrent(session)) return;
+          if (rooms.any((r) => r.id == roomId)) rethrow;
+        }
+      }
+      if (!SessionRepository.isCurrent(session)) return;
+    }
     _rooms.removeWhere((r) => r.id == roomId);
+    _regularSchedules.removeWhere((s) => s.roomId == roomId);
+    _blackoutPeriods.removeWhere((bo) => bo.roomId == roomId);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-      _api.deleteRoom(roomId).catchError((_) {});
-    }
   }
 
   // ==========================================

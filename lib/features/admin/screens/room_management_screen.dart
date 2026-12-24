@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../data/api_client.dart';
 import '../../../data/mock_data_store.dart';
 import '../../../models/room.dart';
 
@@ -161,39 +162,101 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
     );
   }
 
-  void _confirmDeleteRoom(Room room) {
-    showDialog<void>(
+  Future<void> _confirmDeleteRoom(Room room) async {
+    final store = MockDataStore.instance;
+    var busy = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Delete Room?'),
+          content: Text(
+            'Are you sure you want to delete "${room.name}" (${room.building}) from the room master data?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                minimumSize: const Size(80, 36),
+              ),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setDialogState(() => busy = true);
+                      try {
+                        await store.deleteRoom(room.id);
+                        if (!mounted || !ctx.mounted) return;
+                        Navigator.pop(ctx, true);
+                      } on ApiException catch (error) {
+                        if (!mounted || !ctx.mounted) return;
+                        if (error.kind == ApiErrorKind.conflict) {
+                          Navigator.pop(ctx, false);
+                          await _showDeleteConflict(room, error);
+                          return;
+                        }
+                        setDialogState(() => busy = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Failed to delete ${room.name}: ${error.message}',
+                            ),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                      }
+                    },
+              child: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Hapus'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Room ${room.name} deleted.'),
+        backgroundColor: AppColors.textPrimary,
+      ),
+    );
+  }
+
+  Future<void> _showDeleteConflict(Room room, ApiException error) async {
+    final deactivate = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Room?'),
+        title: const Text('Room Cannot Be Deleted'),
         content: Text(
-          'Are you sure you want to delete "${room.name}" (${room.building}) from the room master data?',
+          '${error.message}\n\nDeactivate "${room.name}" instead so it is no longer bookable?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Close'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
+              backgroundColor: AppColors.primary,
               minimumSize: const Size(80, 36),
             ),
-            onPressed: () {
-              MockDataStore.instance.deleteRoom(room.id);
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Room ${room.name} deleted.'),
-                  backgroundColor: AppColors.textPrimary,
-                ),
-              );
-            },
-            child: const Text('Hapus'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Deactivate'),
           ),
         ],
       ),
     );
+    if (deactivate == true && mounted) {
+      MockDataStore.instance.toggleRoomStatus(room.id);
+    }
   }
 
   @override
