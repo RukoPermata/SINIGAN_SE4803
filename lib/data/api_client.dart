@@ -140,7 +140,7 @@ class ApiClient extends GetConnect {
     try {
       await _withRefresh(
         () => post('/auth/logout', {
-          if (refreshToken != null) 'refreshToken': refreshToken,
+          'refreshToken': ?refreshToken,
         }),
       );
     } catch (_) {
@@ -422,8 +422,8 @@ class ApiClient extends GetConnect {
   }) async {
     final res = await _withRefresh(
       () => patch('/bookings/$id/photos', {
-        if (beforePhotoUrl != null) 'beforePhotoUrl': beforePhotoUrl,
-        if (afterPhotoUrl != null) 'afterPhotoUrl': afterPhotoUrl,
+        'beforePhotoUrl': ?beforePhotoUrl,
+        'afterPhotoUrl': ?afterPhotoUrl,
       }),
     );
     return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
@@ -437,7 +437,7 @@ class ApiClient extends GetConnect {
     final res = await _withRefresh(
       () => patch('/bookings/$id/inspection', {
         'inspectionStatus': inspectionStatus,
-        if (inspectionNotes != null) 'inspectionNotes': inspectionNotes,
+        'inspectionNotes': ?inspectionNotes,
       }),
     );
     return _unwrap(res, (b) => Booking.fromJson(b as Map<String, dynamic>));
