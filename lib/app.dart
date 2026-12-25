@@ -10,10 +10,7 @@ import 'feature/auth/controllers/auth_store.dart';
 import 'feature/auth/data/auth_service.dart';
 import 'feature/shared/data/api_ports.dart';
 
-class SiniGanApp extends StatelessWidget {
-  /// One key per app instance so each mount owns its own navigator.
-  static final GlobalKey<NavigatorState> _navigatorKey =
-      GlobalKey<NavigatorState>(debugLabel: 'sini_gan');
+class SiniGanApp extends StatefulWidget {
   const SiniGanApp({
     super.key,
     this.authApi,
@@ -32,13 +29,23 @@ class SiniGanApp extends StatelessWidget {
   /// app then builds its routes synchronously instead of waiting a frame.
   final bool preloaded;
 
+  @override
+  State<SiniGanApp> createState() => _SiniGanAppState();
+}
+
+class _SiniGanAppState extends State<SiniGanApp> {
+  /// One key per app instance so each mount owns its own navigator.
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>(
+    debugLabel: 'sini_gan',
+  );
+
   /// Runs the bootstrap once per app instance, before the first frame.
-  static Future<void>? _booted;
+  Future<void>? _booted;
   Future<void> _bootstrap() => _booted ??= AppBootstrap(
-    authApi: authApi,
-    dataApi: dataApi,
-    loadSession: loadStores,
-    syncOnStart: loadStores,
+    authApi: widget.authApi,
+    dataApi: widget.dataApi,
+    loadSession: widget.loadStores,
+    syncOnStart: widget.loadStores,
   ).run().catchError((_) {});
 
   @override
@@ -49,7 +56,7 @@ class SiniGanApp extends StatelessWidget {
               : AppRoutes.studentHome)
         : AppRoutes.login;
 
-    if (loadStores && !preloaded) {
+    if (widget.loadStores && !widget.preloaded) {
       return FutureBuilder<void>(
         future: _bootstrap(),
         builder: (context, snapshot) {
