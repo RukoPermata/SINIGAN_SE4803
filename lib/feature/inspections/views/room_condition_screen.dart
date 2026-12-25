@@ -51,7 +51,7 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
       context,
       MaterialPageRoute(
         builder: (_) =>
-            RoomConditionDetailScreen(booking: presentation.booking),
+            RoomConditionDetailScreen(bookingId: presentation.booking.id),
       ),
     );
   }
