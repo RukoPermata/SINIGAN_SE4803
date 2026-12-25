@@ -53,6 +53,12 @@ class SessionRepository extends GetxController {
   /// Notifies listeners (AuthStore) when any session field changes.
   VoidCallback? onChanged;
 
+  /// Fired once whenever a session becomes authenticated (restore, login or
+  /// registration). Startup, login and registration sync all flow from this
+  /// single event; [restored] tells listeners whether the session came from
+  /// stored credentials.
+  void Function({required bool restored})? onAuthenticated;
+
   bool get isLoggedIn => currentUser != null;
   bool get isAuthenticatedWithServer =>
       status != SessionStatus.unavailable &&
@@ -101,6 +107,7 @@ class SessionRepository extends GetxController {
       await _persistCredentials(session: session);
       status = SessionStatus.authenticated;
       _notify();
+      onAuthenticated?.call(restored: true);
     } on SessionSuperseded {
       // A newer login or logout took over while validation was in flight.
     } catch (error) {
@@ -158,6 +165,7 @@ class SessionRepository extends GetxController {
         await refreshProfile();
       } catch (_) {}
       _notify();
+      onAuthenticated?.call(restored: false);
       return currentUser!;
     } finally {
       isLoading = false;
@@ -185,6 +193,7 @@ class SessionRepository extends GetxController {
       await _applyAuthResponse(data);
       status = SessionStatus.authenticated;
       _notify();
+      onAuthenticated?.call(restored: false);
       return currentUser!;
     } finally {
       isLoading = false;

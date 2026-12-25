@@ -1,9 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../feature/auth/controllers/auth_store.dart';
 import '../config/network/api_transport.dart';
 import 'api_ports.dart';
 import '../feature/notifications/data/models/app_notification.dart';
@@ -28,6 +28,10 @@ class MockDataStore extends GetxController {
   MockDataStore._internal() {
     registerProductionServices();
     _roomRepository.onRoomsChanged = _save;
+    // One session event drives startup, login and registration sync.
+    SessionRepository.instance.onAuthenticated = ({required bool restored}) {
+      unawaited(syncFromServer());
+    };
     _bookings = [];
     _regularSchedules = [];
     _blackoutPeriods = [];
@@ -196,28 +200,94 @@ class MockDataStore extends GetxController {
   /// Jumlah notifikasi yang belum dibaca
   int get unreadNotificationCount => _unreadNotificationCount;
 
+  /// Resource keys whose last read failed; a retry reloads only these.
+  final Set<String> _failedReads = {};
+
+  static const _readRooms = 'rooms';
+  static const _readSchedules = 'schedules';
+  static const _readBlackouts = 'blackouts';
+  static const _readBookings = 'bookings';
+  static const _readNotifications = 'notifications';
+  static const _allReads = [
+    _readRooms,
+    _readSchedules,
+    _readBlackouts,
+    _readBookings,
+    _readNotifications,
+  ];
+
+  bool get hasFailedReads => _failedReads.isNotEmpty;
+
   /// Sinkronisasi seluruh data dari backend API jika sudah login ke server.
+  ///
+  /// Each resource loads independently, so one failed endpoint (for example
+  /// notifications) never blocks the catalog or history. Failures are kept in
+  /// [_failedReads] and [retryFailedReads] reloads only those.
   Future<void> syncFromServer() async {
-    if (!AuthStore.instance.isAuthenticatedWithServer) return;
+    if (!SessionRepository.instance.isAuthenticatedWithServer) return;
     final session = SessionRepository.generation;
+    _failedReads.clear();
+    await _loadReads(_allReads, session);
+  }
+
+  /// Retries only the reads that failed in the last sync.
+  Future<void> retryFailedReads() async {
+    if (!SessionRepository.instance.isAuthenticatedWithServer) return;
+    if (_failedReads.isEmpty) return;
+    final session = SessionRepository.generation;
+    final targets = List<String>.of(_failedReads);
+    await _loadReads(targets, session);
+  }
+
+  Future<void> _loadReads(List<String> targets, int session) async {
     final roomRevision = _roomRepository.revision;
     isSyncing = true;
     update();
-    try {
-      final results = await Future.wait([
-        _roomApi.getRooms(),
-        _scheduleApi.getSchedules(),
-        _blackoutApi.getBlackouts(),
-        _bookingApi.getBookings(),
-        _notificationApi.getNotifications(),
-      ]);
-      if (!SessionRepository.isCurrent(session)) return;
+    Future<T?> read<T>(String key, Future<T> Function() call) async {
+      try {
+        final value = await call();
+        _failedReads.remove(key);
+        return value;
+      } catch (_) {
+        _failedReads.add(key);
+        return null;
+      }
+    }
 
-      final roomsResult = results[0] as List<Room>;
-      final staleList = _roomRepository.revision != roomRevision;
+    final results = await Future.wait<Object?>([
+      if (targets.contains(_readRooms)) read(_readRooms, _roomApi.getRooms),
+      if (targets.contains(_readSchedules))
+        read(_readSchedules, _scheduleApi.getSchedules),
+      if (targets.contains(_readBlackouts))
+        read(_readBlackouts, _blackoutApi.getBlackouts),
+      if (targets.contains(_readBookings))
+        read(_readBookings, _bookingApi.getBookings),
+      if (targets.contains(_readNotifications))
+        read(_readNotifications, _notificationApi.getNotifications),
+    ]);
+    if (!SessionRepository.isCurrent(session)) return;
+    var i = 0;
+    final roomsResult = targets.contains(_readRooms)
+        ? results[i++] as List<Room>?
+        : null;
+    final schedules = targets.contains(_readSchedules)
+        ? results[i++] as List<RegularSchedule>?
+        : null;
+    final blackouts = targets.contains(_readBlackouts)
+        ? results[i++] as List<BlackoutPeriod>?
+        : null;
+    final bookings = targets.contains(_readBookings)
+        ? results[i++] as List<Booking>?
+        : null;
+    final notifRes = targets.contains(_readNotifications)
+        ? results[i++] as ({List<AppNotification> items, int unreadCount})?
+        : null;
+
+    final staleList = _roomRepository.revision != roomRevision;
+    if (roomsResult != null) {
       _roomRepository.replaceFromServer(roomsResult, since: roomRevision);
-      final schedules = results[1] as List<RegularSchedule>;
-      final blackouts = results[2] as List<BlackoutPeriod>;
+    }
+    if (schedules != null) {
       if (staleList) {
         // A confirmed room change landed while this list was in flight: drop
         // rows for rooms that are now gone instead of resurrecting orphans.
@@ -225,27 +295,29 @@ class MockDataStore extends GetxController {
         _regularSchedules = schedules
             .where((s) => s.roomId.isEmpty || roomIds.contains(s.roomId))
             .toList();
+      } else {
+        _regularSchedules = schedules;
+      }
+    }
+    if (blackouts != null) {
+      if (staleList) {
+        final roomIds = _roomRepository.rooms.map((r) => r.id).toSet();
         _blackoutPeriods = blackouts
             .where((b) => b.roomId == null || roomIds.contains(b.roomId))
             .toList();
       } else {
-        _regularSchedules = schedules;
         _blackoutPeriods = blackouts;
       }
-      _bookings = results[3] as List<Booking>;
-      final notifRes =
-          results[4] as ({List<AppNotification> items, int unreadCount});
+    }
+    if (bookings != null) _bookings = bookings;
+    if (notifRes != null) {
       _notifications = notifRes.items;
       _unreadNotificationCount = notifRes.unreadCount;
-
-      await _persist(session: session);
-    } catch (_) {
-      // Keep cached/local data if network fails
-    } finally {
-      if (SessionRepository.isCurrent(session)) {
-        isSyncing = false;
-        update();
-      }
+    }
+    await _persist(session: session);
+    if (SessionRepository.isCurrent(session)) {
+      isSyncing = false;
+      update();
     }
   }
 
@@ -317,7 +389,7 @@ class MockDataStore extends GetxController {
     _regularSchedules.add(schedule);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       final session = SessionRepository.generation;
       _scheduleApi
           .createSchedule(schedule)
@@ -343,7 +415,7 @@ class MockDataStore extends GetxController {
       _regularSchedules[index] = schedule;
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _scheduleApi.updateSchedule(schedule).catchError((_) => schedule);
       }
     }
@@ -354,7 +426,7 @@ class MockDataStore extends GetxController {
     _regularSchedules.removeWhere((s) => s.id == scheduleId);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       _scheduleApi.deleteSchedule(scheduleId).catchError((_) {});
     }
   }
@@ -367,7 +439,7 @@ class MockDataStore extends GetxController {
       _regularSchedules[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _scheduleApi
             .toggleScheduleStatus(scheduleId)
             .catchError((_) => current);
@@ -392,7 +464,7 @@ class MockDataStore extends GetxController {
     _blackoutPeriods.add(period);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       final session = SessionRepository.generation;
       _blackoutApi
           .createBlackout(period)
@@ -416,7 +488,7 @@ class MockDataStore extends GetxController {
       _blackoutPeriods[index] = period;
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _blackoutApi.updateBlackout(period).catchError((_) => period);
       }
     }
@@ -427,7 +499,7 @@ class MockDataStore extends GetxController {
     _blackoutPeriods.removeWhere((bo) => bo.id == periodId);
     update();
     _save();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       _blackoutApi.deleteBlackout(periodId).catchError((_) {});
     }
   }
@@ -440,7 +512,7 @@ class MockDataStore extends GetxController {
       _blackoutPeriods[index] = current.copyWith(isActive: !current.isActive);
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _blackoutApi.toggleBlackoutStatus(periodId).catchError((_) => current);
       }
     }
@@ -526,7 +598,7 @@ class MockDataStore extends GetxController {
     required String purpose,
   }) async {
     final session = SessionRepository.generation;
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       final created = await _bookingApi.createBooking(
         roomId: room.id,
         date: date,
@@ -540,7 +612,7 @@ class MockDataStore extends GetxController {
       _bookings.insert(0, created);
       update();
       _save();
-      AuthStore.instance.refreshProfile().catchError((_) {});
+      SessionRepository.instance.refreshProfile().catchError((_) {});
       return created;
     }
 
@@ -549,8 +621,8 @@ class MockDataStore extends GetxController {
       roomId: room.id,
       roomName: room.name,
       building: room.building,
-      userName: AuthStore.instance.currentUser?.name ?? '',
-      userNim: AuthStore.instance.currentUser?.identityNumber ?? '',
+      userName: SessionRepository.instance.currentUser?.name ?? '',
+      userNim: SessionRepository.instance.currentUser?.identityNumber ?? '',
       date: date,
       startTime: startTime,
       endTime: endTime,
@@ -573,7 +645,7 @@ class MockDataStore extends GetxController {
       );
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _bookingApi.approveBooking(bookingId).catchError((_) => current);
       }
     }
@@ -593,7 +665,7 @@ class MockDataStore extends GetxController {
       );
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _bookingApi
             .rejectBooking(bookingId, cleanReason)
             .catchError((_) => current);
@@ -617,7 +689,7 @@ class MockDataStore extends GetxController {
       update();
       _save();
     }
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       try {
         final updated = await _bookingApi.inspectBooking(
           bookingId,
@@ -642,7 +714,7 @@ class MockDataStore extends GetxController {
       if (_unreadNotificationCount > 0) _unreadNotificationCount--;
       update();
     }
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       _notificationApi.markNotificationRead(id).catchError((_) {});
     }
   }
@@ -653,7 +725,7 @@ class MockDataStore extends GetxController {
         .toList();
     _unreadNotificationCount = 0;
     update();
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       _notificationApi.markAllNotificationsRead().catchError((_) {});
     }
   }
@@ -676,7 +748,7 @@ class MockDataStore extends GetxController {
       );
       update();
       _save();
-      if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
         _bookingApi
             .updateBookingPhotos(
               bookingId,

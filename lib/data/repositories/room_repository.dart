@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../config/network/api_transport.dart';
-import '../../feature/auth/controllers/auth_store.dart';
 import '../../feature/rooms/data/models/room.dart';
 import '../services/room_service.dart';
 import 'session_repository.dart';
@@ -130,7 +129,7 @@ class RoomRepository extends GetxController {
   /// A lost response rereads the room list and adopts the created room once,
   /// otherwise rethrows so the form can keep the input for retry.
   Future<void> addRoom(Room room) async {
-    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
       _rooms.add(room);
       _touched[room.id] = room;
       _publish(RoomChange(changed: room));
@@ -171,7 +170,7 @@ class RoomRepository extends GetxController {
   Future<void> updateRoom(Room room) async {
     final index = _rooms.indexWhere((r) => r.id == room.id);
     if (index == -1) return;
-    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
       _rooms[index] = room;
       _touched[room.id] = room;
       _publish(RoomChange(changed: room));
@@ -211,7 +210,7 @@ class RoomRepository extends GetxController {
     final current = _rooms[index];
     final desired = isActive ?? !current.isActive;
     if (current.isActive == desired) return;
-    if (!(AuthStore.instance.isAuthenticatedWithServer && _remote)) {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
       final updated = current.copyWith(isActive: desired);
       _rooms[index] = updated;
       _touched[roomId] = updated;
@@ -248,7 +247,7 @@ class RoomRepository extends GetxController {
   /// lost response rereads the room list to confirm absence before dropping
   /// the room; cascaded classes and room closures are owned by the store.
   Future<void> deleteRoom(String roomId) async {
-    if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
       final session = SessionRepository.generation;
       try {
         await _api.deleteRoom(roomId);

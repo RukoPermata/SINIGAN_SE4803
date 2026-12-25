@@ -73,11 +73,8 @@ class AuthStore extends GetxController {
   /// Restores the stored session through the single owner.
   Future<void> loadSession() => _session.restore();
 
-  Future<UserProfile> login(String identity, String password) async {
-    final user = await _session.login(identity, password);
-    await MockDataStore.instance.syncFromServer();
-    return user;
-  }
+  Future<UserProfile> login(String identity, String password) =>
+      _session.login(identity, password);
 
   Future<UserProfile> register({
     required String name,
@@ -85,17 +82,13 @@ class AuthStore extends GetxController {
     required String email,
     required String password,
     required String role,
-  }) async {
-    final user = await _session.register(
-      name: name,
-      identityNumber: identityNumber,
-      email: email,
-      password: password,
-      role: role,
-    );
-    await MockDataStore.instance.syncFromServer();
-    return user;
-  }
+  }) => _session.register(
+    name: name,
+    identityNumber: identityNumber,
+    email: email,
+    password: password,
+    role: role,
+  );
 
   Future<void> refreshProfile() => _session.refreshProfile();
 

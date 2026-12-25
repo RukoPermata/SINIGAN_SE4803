@@ -14,20 +14,19 @@ class AppBootstrap {
     this.authApi,
     this.dataApi,
     this.loadSession = true,
-    this.syncOnStart = true,
     this.preferInjected = false,
   });
 
   final AuthApi? authApi;
   final DataApi? dataApi;
   final bool loadSession;
-  final bool syncOnStart;
 
   /// When true, the injected APIs replace any already registered ones.
   final bool preferInjected;
 
-  /// Registers the injected APIs, loads cached session/data and triggers a
-  /// background sync when already authenticated. Never throws.
+  /// Registers the injected APIs, loads cached session/data and lets the
+  /// session event trigger a background sync when already authenticated.
+  /// Never throws.
   Future<void> run() async {
     registerProductionServices(force: preferInjected);
     if (authApi != null) AuthStore.bindAuthApi(authApi!);
@@ -37,11 +36,9 @@ class AppBootstrap {
     final auth = AuthStore.instance;
     final data = MockDataStore.instance;
     if (loadSession) {
-      await auth.loadSession();
+      // Local cache loads before the session event can start a server sync.
       await data.load();
-    }
-    if (syncOnStart && auth.isAuthenticatedWithServer) {
-      data.syncFromServer();
+      await auth.loadSession();
     }
   }
 }
@@ -53,7 +50,6 @@ Future<String> bootstrapApp({
   AuthApi? authApi,
   DataApi? dataApi,
   bool loadSession = true,
-  bool syncOnStart = true,
   bool preferInjected = false,
 }) async {
   try {
@@ -61,7 +57,6 @@ Future<String> bootstrapApp({
       authApi: authApi,
       dataApi: dataApi,
       loadSession: loadSession,
-      syncOnStart: syncOnStart,
       preferInjected: preferInjected,
     ).run();
   } catch (_) {}
