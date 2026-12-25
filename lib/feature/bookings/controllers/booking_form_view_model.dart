@@ -30,6 +30,9 @@ enum BookingSlotCheck {
   /// The selected start has already passed in Asia/Jakarta.
   past,
 
+  /// The activity day is inside the one-day submission cutoff.
+  tooSoon,
+
   /// The room is inactive or closed for the day.
   closed,
 
@@ -105,9 +108,13 @@ class BookingFormViewModel extends GetxController {
   String get civilDate => CampusTime.formatCivil(date);
 
   /// Earliest activity day the picker offers, in Asia/Jakarta.
+  ///
+  /// The form cannot create a request inside the one-day submission cutoff, so
+  /// the first selectable day is tomorrow in the campus zone.
   DateTime get firstSelectableDate {
     final today = CampusTime.wibNow();
-    return DateTime(today.year, today.month, today.day);
+    final start = DateTime(today.year, today.month, today.day);
+    return start.add(const Duration(days: CampusTime.submissionLeadDays));
   }
 
   /// Latest activity day the picker offers, 60 days after the first.
@@ -205,13 +212,18 @@ class BookingFormViewModel extends GetxController {
   BookingSlotCheck checkSlot() => checkInterval(startTime, endTime);
 
   /// Checks an explicit interval on the selected day.
+  ///
+  /// The order matters for the message a student sees: a malformed interval or
+  /// a start that already passed is reported first, then an unconfirmed or
+  /// closed room, then a clash, and finally the one-day submission cutoff.
   BookingSlotCheck checkInterval(String from, String to) {
     final start = CampusTime.parseTimeMinutes(from);
     final end = CampusTime.parseTimeMinutes(to);
     if (start == null || end == null || start >= end) {
       return BookingSlotCheck.invalidInterval;
     }
-    if (CampusTime.hasReached(CampusTime.currentInstant(), civilDate, from)) {
+    final now = CampusTime.currentInstant();
+    if (CampusTime.hasReached(now, civilDate, from)) {
       return BookingSlotCheck.past;
     }
     if (isFailed) return BookingSlotCheck.failed;
@@ -229,6 +241,9 @@ class BookingFormViewModel extends GetxController {
       if (CampusTime.rangesOverlap(start, end, otherStart, otherEnd)) {
         return BookingSlotCheck.occupied;
       }
+    }
+    if (CampusTime.isPastSubmissionCutoff(now, civilDate)) {
+      return BookingSlotCheck.tooSoon;
     }
     return BookingSlotCheck.ok;
   }
@@ -379,6 +394,9 @@ class BookingFormViewModel extends GetxController {
         return 'End time must be after start time.';
       case BookingSlotCheck.past:
         return 'The selected start time has already passed.';
+      case BookingSlotCheck.tooSoon:
+        return 'Bookings must be submitted at least one day before the '
+            'activity date (Asia/Jakarta).';
       case BookingSlotCheck.closed:
         return 'This room is inactive or closed on the selected day.';
       case BookingSlotCheck.occupied:

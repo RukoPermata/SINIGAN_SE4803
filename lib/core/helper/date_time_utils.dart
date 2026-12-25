@@ -145,6 +145,32 @@ class CampusTime {
     return !instant.toUtc().isBefore(wibStart);
   }
 
+  /// Days ahead of the activity date a new request must be submitted.
+  ///
+  /// The app's copy tells students to submit "minimal 1 hari sebelum pemakaian
+  /// ruangan", so a request for today is refused and the earliest bookable
+  /// civil date is tomorrow in Asia/Jakarta.
+  static const int submissionLeadDays = 1;
+
+  /// Earliest WIB civil date a new request may be submitted for at [instant].
+  ///
+  /// Compared as `YYYY-MM-DD` strings, so the rule never depends on the device
+  /// zone: the campus day comes from [wibOffset].
+  static String earliestSubmissionDate(DateTime instant) {
+    final wib = instant.toUtc().add(wibOffset);
+    final today = DateTime.utc(wib.year, wib.month, wib.day);
+    return _formatCivil(today.add(const Duration(days: submissionLeadDays)));
+  }
+
+  /// Whether [date] is inside the submission cutoff at [instant].
+  ///
+  /// True for today and any earlier day in Asia/Jakarta. An invalid civil date
+  /// is not a cutoff question and returns false.
+  static bool isPastSubmissionCutoff(DateTime instant, String date) {
+    if (!isValidCivilDate(date)) return false;
+    return date.compareTo(earliestSubmissionDate(instant)) < 0;
+  }
+
   static String _formatCivil(DateTime date) {
     final y = date.year.toString().padLeft(4, '0');
     final m = date.month.toString().padLeft(2, '0');
