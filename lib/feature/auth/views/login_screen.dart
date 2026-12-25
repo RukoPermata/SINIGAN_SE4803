@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/resource/widgets/app_logo.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../bindings/auth_binding.dart';
 import '../controllers/login_view_model.dart';
 
@@ -79,6 +80,20 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     _buildBrand(),
                     const SizedBox(height: 40),
+
+                    GetBuilder<SessionRepository>(
+                      init: SessionRepository.instance,
+                      builder: (session) =>
+                          session.status == SessionStatus.unavailable
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 20),
+                              child: _SessionUnavailableCard(
+                                onRetry: session.retryRestore,
+                                onLogout: session.logout,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
 
                     Text(
                       'Welcome Back!',
@@ -225,6 +240,65 @@ class _LoginScreenState extends State<LoginScreen> {
           style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
       ],
+    );
+  }
+}
+
+class _SessionUnavailableCard extends StatelessWidget {
+  const _SessionUnavailableCard({
+    required this.onRetry,
+    required this.onLogout,
+  });
+
+  final Future<void> Function() onRetry;
+  final Future<void> Function() onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Sesi belum terverifikasi',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Server tidak dapat dihubungi. Coba lagi atau keluar untuk masuk '
+            'ulang.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: onRetry,
+                  child: const Text('Coba Lagi'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: onLogout,
+                  child: const Text('Keluar'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

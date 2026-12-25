@@ -1,15 +1,300 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../config/network/api_client.dart';
 import '../../feature/auth/data/auth_service.dart';
 import '../../feature/profile/data/models/user_profile.dart';
+import '../services/credential_store.dart';
 
-export '../../../../config/network/api_client.dart' show SessionSuperseded;
+export '../../config/network/api_client.dart' show SessionSuperseded;
 
-/// Session identity for delayed work: the generation changes whenever the
-/// signed-in credentials are replaced or cleared.
-class SessionRepository {
-  const SessionRepository._();
+/// Lifecycle of the signed-in session. [unavailable] means stored credentials
+/// exist but the server could not be reached to validate them; no profile is
+/// exposed until a retry succeeds.
+enum SessionStatus {
+  unknown,
+  restoring,
+  authenticated,
+  unauthenticated,
+  unavailable,
+}
+
+/// Owns authenticated identity, credentials, profile and session lifetime.
+/// Login, registration and profile views delegate here; the transport only
+/// reads the current access token through [ApiClient].
+class SessionRepository extends GetxController {
+  SessionRepository._();
+
+  static SessionRepository? _instance;
+
+  static SessionRepository get instance {
+    if (Get.isRegistered<SessionRepository>()) {
+      return Get.find<SessionRepository>();
+    }
+    final controller = _instance ??= SessionRepository._();
+    Get.put<SessionRepository>(controller, permanent: true);
+    return controller;
+  }
+
+  final CredentialStore _credentials = CredentialStore();
+
+  AuthApi get _api => Get.isRegistered<AuthApi>()
+      ? Get.find<AuthApi>()
+      : const ApiClientAuthApi();
+
+  UserProfile? currentUser;
+  String? accessToken;
+  String? refreshToken;
+  bool isLoading = false;
+  SessionStatus status = SessionStatus.unknown;
+
+  /// Notifies listeners (AuthStore) when any session field changes.
+  VoidCallback? onChanged;
+
+  bool get isLoggedIn => currentUser != null;
+  bool get isAuthenticatedWithServer =>
+      status != SessionStatus.unavailable &&
+      accessToken != null &&
+      accessToken!.isNotEmpty;
+  bool get isAdmin => currentUser?.isAdmin ?? false;
+
+  String get displayName => currentUser?.name ?? '';
+  String get displayIdentity => currentUser?.identityNumber ?? '';
+  String get displayEmail => currentUser?.email ?? '';
+
+  void _notify() {
+    onChanged?.call();
+    if (Get.isRegistered<SessionRepository>()) update();
+  }
+
+  /// Restores stored credentials and validates them with the server before
+  /// exposing any profile. Transient failures leave the session unavailable
+  /// (retry or logout), never authenticated from the cached profile alone.
+  Future<void> restore() async {
+    status = SessionStatus.restoring;
+    _notify();
+    StoredCredentials? restored;
+    try {
+      restored = await _credentials.read();
+    } catch (_) {
+      restored = null;
+    }
+    if (restored == null) {
+      _clearMemory();
+      status = SessionStatus.unauthenticated;
+      _notify();
+      return;
+    }
+    accessToken = restored.accessToken;
+    refreshToken = restored.refreshToken.isEmpty ? null : restored.refreshToken;
+    ApiClient.instance.setTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+    final session = ApiClient.instance.sessionGeneration;
+    try {
+      final profile = await _api.getMe();
+      if (!SessionRepository.isCurrent(session)) return;
+      currentUser = mergeConfirmed(restored.profile, profile);
+      await _persistCredentials(session: session);
+      status = SessionStatus.authenticated;
+      _notify();
+    } on SessionSuperseded {
+      // A newer login or logout took over while validation was in flight.
+    } catch (error) {
+      if (!SessionRepository.isCurrent(session)) return;
+      if (_isRejected(error)) {
+        // Invalid or revoked credentials end the session.
+        await _endLocalSession();
+        status = SessionStatus.unauthenticated;
+      } else {
+        // Transient outage: keep the stored pair for retry, expose no profile.
+        currentUser = null;
+        status = SessionStatus.unavailable;
+      }
+      _notify();
+    }
+  }
+
+  /// Retries validation of stored credentials after an outage.
+  Future<void> retryRestore() async {
+    if (status != SessionStatus.unavailable) return;
+    await restore();
+  }
+
+  /// Clears the unavailable state locally without exposing any profile.
+  Future<void> logout() async {
+    final hadServerSession = isAuthenticatedWithServer;
+    final capturedAccess = accessToken;
+    final capturedRefresh = refreshToken;
+
+    // Invalidate locally before any remote call so in-flight work is discarded.
+    ApiClient.instance.clearTokens();
+    _clearMemory();
+    status = SessionStatus.unauthenticated;
+    _notify();
+    SessionRepository.invalidateScopes();
+    if (hadServerSession) {
+      unawaited(
+        _api
+            .logout(capturedRefresh ?? '', accessToken: capturedAccess)
+            .catchError((_) {}),
+      );
+    }
+    await _credentials.clear();
+  }
+
+  Future<UserProfile> login(String identity, String password) async {
+    isLoading = true;
+    _notify();
+    try {
+      final data = await _api.login(identity, password);
+      await _applyAuthResponse(data);
+      status = SessionStatus.authenticated;
+      // Confirm the profile against the server; login payload is provisional.
+      try {
+        await refreshProfile();
+      } catch (_) {}
+      _notify();
+      return currentUser!;
+    } finally {
+      isLoading = false;
+      _notify();
+    }
+  }
+
+  Future<UserProfile> register({
+    required String name,
+    required String identityNumber,
+    required String email,
+    required String password,
+    required String role,
+  }) async {
+    isLoading = true;
+    _notify();
+    try {
+      final data = await _api.register(
+        name: name,
+        identityNumber: identityNumber,
+        email: email,
+        password: password,
+        role: role,
+      );
+      await _applyAuthResponse(data);
+      status = SessionStatus.authenticated;
+      _notify();
+      return currentUser!;
+    } finally {
+      isLoading = false;
+      _notify();
+    }
+  }
+
+  /// Re-fetches the confirmed profile for the current session. Propagates
+  /// [SessionSuperseded] when the account changed while the request was in
+  /// flight so callers discard the result.
+  Future<void> refreshProfile() async {
+    if (!isAuthenticatedWithServer) return;
+    final session = SessionRepository.generation;
+    final profile = await _api.getMe();
+    if (!SessionRepository.isCurrent(session)) throw const SessionSuperseded();
+    currentUser = profile;
+    await _persistCredentials(session: session);
+    _notify();
+  }
+
+  /// Best-effort preference update; the confirmed profile is merged when the
+  /// session has not moved on.
+  Future<void> updateNotificationsEnabled(bool enabled) async {
+    if (currentUser == null) return;
+    final session = SessionRepository.generation;
+    currentUser = currentUser!.copyWith(notificationsEnabled: enabled);
+    await _persistCredentials(session: session);
+    _notify();
+    if (isAuthenticatedWithServer) {
+      try {
+        final updated = await _api.updatePreferences(enabled);
+        if (!SessionRepository.isCurrent(session)) return;
+        currentUser = mergeConfirmed(currentUser, updated);
+        await _persistCredentials(session: session);
+        _notify();
+      } catch (_) {}
+    }
+  }
+
+  /// Applies a rotated pair only while the originating session is current.
+  Future<void> applyRefreshedTokens(
+    String access,
+    String refresh,
+    int session,
+  ) async {
+    if (!SessionRepository.isCurrent(session)) return;
+    accessToken = access;
+    refreshToken = refresh;
+    await _persistCredentials(session: session);
+    _notify();
+  }
+
+  /// Test-only: synchronous reset without touching backend or storage.
+  void logoutForTest() {
+    _clearMemory();
+    status = SessionStatus.unknown;
+    isLoading = false;
+  }
+
+  Future<void> _applyAuthResponse(Map<String, dynamic> data) async {
+    accessToken = data['accessToken'] as String?;
+    refreshToken = data['refreshToken'] as String?;
+    currentUser = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+    ApiClient.instance.setTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+    await _persistCredentials();
+  }
+
+  /// Persists the whole session record only while the originating session is
+  /// still current, so a late save never overwrites a newer account.
+  Future<void> _persistCredentials({int? session}) async {
+    final profile = currentUser;
+    if (profile == null) return;
+    final origin = session ?? ApiClient.instance.sessionGeneration;
+    if (!SessionRepository.isCurrent(origin)) return;
+    await _credentials.write(
+      account: profile.identityNumber,
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      profile: profile,
+    );
+  }
+
+  Future<void> _endLocalSession() async {
+    ApiClient.instance.clearTokens();
+    _clearMemory();
+    await _credentials.clear();
+  }
+
+  void _clearMemory() {
+    currentUser = null;
+    accessToken = null;
+    refreshToken = null;
+  }
+
+  static bool _isRejected(Object error) {
+    if (error is ApiException) {
+      return error.kind == ApiErrorKind.authentication ||
+          error.kind == ApiErrorKind.forbidden ||
+          error.statusCode == 401 ||
+          error.statusCode == 403;
+    }
+    return false;
+  }
+
+  // ==========================================
+  // Shared session identity for delayed work
+  // ==========================================
 
   static int get generation => ApiClient.instance.sessionGeneration;
 
