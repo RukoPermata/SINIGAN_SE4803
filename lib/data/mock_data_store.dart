@@ -633,8 +633,53 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
 
   /// Menambah periode blackout baru setelah server mengonfirmasi.
   Future<void> addBlackoutPeriod(BlackoutPeriod period) async {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
+      return addBlackoutInput(ClosureInput.fromPeriod(period));
+    }
+    _blackoutPeriods.add(period);
+    update();
+    _save();
+  }
+
+  /// ID-free closure create from a form draft.
+  ///
+  /// Remote: the server assigns the row ID and room label; civil dates travel
+  /// as `YYYY-MM-DD`. Offline cache (and tests): the row is stored locally
+  /// with the catalog room label (or the campus-wide label).
+  Future<void> addBlackoutInput(ClosureInput input) async {
     if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _blackoutPeriods.add(period);
+      final start = CampusTime.parseCivilDate(input.startDate);
+      final end = CampusTime.parseCivilDate(input.endDate);
+      if (start == null || end == null || end.isBefore(start)) {
+        throw ApiException(
+          'Closure dates must be valid YYYY-MM-DD and end not before start',
+          kind: ApiErrorKind.validation,
+        );
+      }
+      String roomName = 'Semua Ruangan';
+      if (!input.appliesToAllRooms) {
+        final room = getRoomById(input.roomId!);
+        if (room == null) {
+          throw ApiException(
+            'Room ${input.roomId} is not in the catalog',
+            kind: ApiErrorKind.validation,
+          );
+        }
+        roomName = room.name;
+      }
+      _blackoutPeriods.add(
+        BlackoutPeriod(
+          id: 'bo-${DateTime.now().microsecondsSinceEpoch}',
+          roomId: input.appliesToAllRooms ? null : input.roomId,
+          roomName: roomName,
+          title: input.title,
+          reason: input.reason,
+          startDate: start,
+          endDate: end,
+          isActive: input.isActive,
+          createdBy: input.createdBy,
+        ),
+      );
       update();
       _save();
       return;
@@ -642,15 +687,19 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     final session = SessionRepository.generation;
     BlackoutPeriod? created;
     try {
-      created = await _blackoutApi.createBlackoutInput(
-        ClosureInput.fromPeriod(period),
-      );
+      created = await _blackoutApi.createBlackoutInput(input);
     } on ApiException catch (error) {
       if (_isWriteRefusal(error)) rethrow;
       final list = await _blackoutApi.getBlackouts();
       if (!SessionRepository.isCurrent(session)) return;
       for (final b in list) {
-        if (_sameClosureFields(b, period)) {
+        if (b.roomId == input.roomId &&
+            b.title == input.title &&
+            b.reason == input.reason &&
+            CampusTime.formatCivil(b.startDate) == input.startDate &&
+            CampusTime.formatCivil(b.endDate) == input.endDate &&
+            b.isActive == input.isActive &&
+            b.createdBy == input.createdBy) {
           created = b;
           break;
         }
