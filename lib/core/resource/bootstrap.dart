@@ -1,3 +1,4 @@
+import '../../config/routes/app_routes.dart';
 import '../../feature/auth/controllers/auth_store.dart';
 import '../../feature/auth/data/auth_service.dart';
 import '../../feature/shared/data/api_ports.dart';
@@ -43,4 +44,33 @@ class AppBootstrap {
       data.syncFromServer();
     }
   }
+}
+
+/// The one bootstrap entry for production and direct app mounts: wires the
+/// stores, restores the session and resolves the initial route before the
+/// first frame, so routing never reads a store that is still loading.
+Future<String> bootstrapApp({
+  AuthApi? authApi,
+  DataApi? dataApi,
+  bool loadSession = true,
+  bool syncOnStart = true,
+  bool preferInjected = false,
+}) async {
+  try {
+    await AppBootstrap(
+      authApi: authApi,
+      dataApi: dataApi,
+      loadSession: loadSession,
+      syncOnStart: syncOnStart,
+      preferInjected: preferInjected,
+    ).run();
+  } catch (_) {}
+  return resolveInitialRoute();
+}
+
+/// Route for the first screen, based on the session restored by bootstrap.
+String resolveInitialRoute() {
+  final auth = AuthStore.instance;
+  if (!auth.isLoggedIn) return AppRoutes.login;
+  return auth.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome;
 }
