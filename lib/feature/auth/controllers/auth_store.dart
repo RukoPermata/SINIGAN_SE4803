@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:get/get.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/network/api_client.dart';
 import '../../shared/data/api_ports.dart';
 import '../../shared/data/mock_data_store.dart';
 import '../../shared/data/repositories/session_repository.dart';
+import '../../shared/data/services/credential_store.dart';
 import '../data/auth_service.dart';
 import '../../shared/data/models/user_profile.dart';
 
@@ -17,14 +16,10 @@ class AuthStore extends GetxController {
     if (Get.find<AuthApi>() is ApiClientAuthApi) {
       ApiClient.instance.onTokensRefreshed = (access, refresh) async {
         final session = ApiClient.instance.sessionGeneration;
-        await _persistTokens(
-          access: access,
-          refresh: refresh,
-          session: session,
-        );
         if (!SessionRepository.isCurrent(session)) return;
         accessToken = access;
         refreshToken = refresh;
+        await _persistCredentials(session: session);
       };
     }
   }
@@ -57,9 +52,7 @@ class AuthStore extends GetxController {
     return controller;
   }
 
-  static const String _kAccessToken = 'sg_access_token';
-  static const String _kRefreshToken = 'sg_refresh_token';
-  static const String _kUserProfile = 'sg_user_profile';
+  final CredentialStore _credentials = CredentialStore();
 
   UserProfile? currentUser;
   String? accessToken;
@@ -77,15 +70,19 @@ class AuthStore extends GetxController {
 
   Future<void> loadSession() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      accessToken = prefs.getString(_kAccessToken);
-      refreshToken = prefs.getString(_kRefreshToken);
-      final rawUser = prefs.getString(_kUserProfile);
-      if (rawUser != null && rawUser.isNotEmpty) {
-        currentUser = UserProfile.fromJson(
-          jsonDecode(rawUser) as Map<String, dynamic>,
-        );
+      final restored = await _credentials.read();
+      if (restored == null) {
+        accessToken = null;
+        refreshToken = null;
+        currentUser = null;
+        update();
+        return;
       }
+      accessToken = restored.accessToken;
+      refreshToken = restored.refreshToken.isEmpty
+          ? null
+          : restored.refreshToken;
+      currentUser = restored.profile;
 
       if (isAuthenticatedWithServer) {
         if (!Get.isRegistered<AuthApi>() || _api is ApiClientAuthApi) {
@@ -99,7 +96,7 @@ class AuthStore extends GetxController {
       }
       update();
     } catch (_) {
-      // SharedPreferences unavailable in widget tests
+      // Secure storage unavailable in widget tests
     }
   }
 
@@ -148,14 +145,14 @@ class AuthStore extends GetxController {
     if (!isAuthenticatedWithServer) return;
     final profile = await _api.getMe();
     currentUser = profile;
-    await _persistUser();
+    await _persistCredentials();
     update();
   }
 
   Future<void> updateNotificationsEnabled(bool enabled) async {
     if (currentUser == null) return;
     currentUser = currentUser!.copyWith(notificationsEnabled: enabled);
-    await _persistUser();
+    await _persistCredentials();
     update();
     if (isAuthenticatedWithServer) {
       try {
@@ -183,12 +180,7 @@ class AuthStore extends GetxController {
             .catchError((_) {}),
       );
     }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_kAccessToken);
-      await prefs.remove(_kRefreshToken);
-      await prefs.remove(_kUserProfile);
-    } catch (_) {}
+    await _credentials.clear();
     await MockDataStore.instance.clear();
   }
 
@@ -200,36 +192,21 @@ class AuthStore extends GetxController {
       accessToken: accessToken,
       refreshToken: refreshToken,
     );
-    await _persistTokens();
-    await _persistUser();
+    await _persistCredentials();
   }
 
-  Future<void> _persistTokens({
-    String? access,
-    String? refresh,
-    int? session,
-  }) async {
+  /// Persists the whole session record only while the originating session is
+  /// still current, so a late save never overwrites a newer account.
+  Future<void> _persistCredentials({int? session}) async {
+    final profile = currentUser;
+    if (profile == null) return;
     final origin = session ?? ApiClient.instance.sessionGeneration;
-    final accessValue = access ?? accessToken;
-    final refreshValue = refresh ?? refreshToken;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!SessionRepository.isCurrent(origin)) return;
-      if (accessValue != null) {
-        await prefs.setString(_kAccessToken, accessValue);
-      }
-      if (!SessionRepository.isCurrent(origin)) return;
-      if (refreshValue != null) {
-        await prefs.setString(_kRefreshToken, refreshValue);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _persistUser() async {
-    if (currentUser == null) return;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kUserProfile, jsonEncode(currentUser!.toJson()));
-    } catch (_) {}
+    if (!SessionRepository.isCurrent(origin)) return;
+    await _credentials.write(
+      account: profile.identityNumber,
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      profile: profile,
+    );
   }
 }
