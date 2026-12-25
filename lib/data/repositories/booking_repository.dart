@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/network/api_transport.dart';
 import '../../core/helper/date_time_utils.dart';
+import '../../feature/bookings/controllers/booking_history_controller.dart'
+    show BookingHistoryRepository;
 import '../../feature/bookings/data/models/booking.dart';
 import '../../feature/rooms/data/models/room.dart';
 import '../services/booking_service.dart';
@@ -31,7 +34,8 @@ class BookingChange {
 /// cache (`sg_bookings`) and every mutation live here. Dependent projections
 /// (quota, occupancy, dashboard counts) subscribe with [watch] so a confirmed
 /// change invalidates them even while their screens are hidden.
-class BookingRepository extends GetxController {
+class BookingRepository extends GetxController
+    implements BookingHistoryRepository {
   BookingRepository({BookingApi? api}) : _apiOverride = api;
 
   final BookingApi? _apiOverride;
@@ -65,10 +69,14 @@ class BookingRepository extends GetxController {
   /// True when the last booking read failed.
   bool _failed = false;
 
+  @override
   bool get bookingsConfirmed => _confirmed;
+
+  @override
   bool get bookingsFailed => _failed;
 
   /// Bookings, newest first by creation (or activity date).
+  @override
   List<Booking> get bookings {
     final list = List<Booking>.of(_bookings);
     list.sort((a, b) {
@@ -105,6 +113,14 @@ class BookingRepository extends GetxController {
 
   /// Subscribes a dependent projection to confirmed booking changes.
   void watch(void Function(BookingChange) watcher) => _watchers.add(watcher);
+
+  /// Adapts a plain listener to the history repository's change feed.
+  @override
+  VoidCallback listen(VoidCallback listener) {
+    addListener(listener);
+    return () => removeListener(listener);
+  }
+
   void unwatch(void Function(BookingChange) watcher) =>
       _watchers.remove(watcher);
 
@@ -188,6 +204,7 @@ class BookingRepository extends GetxController {
   // ==========================================
 
   /// Reloads the booking list; a failed read keeps the cache and marks it.
+  @override
   Future<bool> refreshBookings() async {
     if (!SessionRepository.instance.isAuthenticatedWithServer) return false;
     final session = SessionRepository.generation;
