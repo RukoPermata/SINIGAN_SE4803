@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../config/network/api_transport.dart';
+import '../../core/helper/date_time_utils.dart';
 import '../../feature/rooms/data/models/availability.dart';
 import '../../feature/rooms/data/models/room.dart';
 import '../services/availability_service.dart';
@@ -389,12 +390,55 @@ class RoomRepository extends GetxController {
       if (date != null && keyDate != date) return false;
       return true;
     }).toList();
-    for (final key in doomed) {
+    _dropOccupancyKeys(doomed);
+  }
+
+  /// Drops cached projections matching a class or closure change.
+  ///
+  /// A null [roomId] means the change covers every room (a global closure).
+  /// Classes carry [dayOfWeek] and invalidate that weekday's cached dates;
+  /// closures carry an inclusive civil [startDate]..[endDate] range. Both the
+  /// previous and the new range are invalidated by calling this twice.
+  void invalidateOccupancyRange({
+    String? roomId,
+    int? dayOfWeek,
+    DateTime? startDate,
+    DateTime? endDate,
+    bool allRooms = false,
+  }) {
+    _syncOccupancySession();
+    if (allRooms) {
+      invalidateOccupancy(allRooms: true);
+      return;
+    }
+    final from = startDate == null ? null : CampusTime.formatCivil(startDate);
+    final to = endDate == null ? null : CampusTime.formatCivil(endDate);
+    final doomed = _occupancy.entries
+        .where((entry) {
+          final parts = entry.key.split('|');
+          final keyRoom = parts[0];
+          final keyDate = parts[1];
+          if (roomId != null && keyRoom != roomId) return false;
+          if (dayOfWeek != null && entry.value.dayOfWeek != dayOfWeek) {
+            return false;
+          }
+          if (from != null && keyDate.compareTo(from) < 0) return false;
+          if (to != null && keyDate.compareTo(to) > 0) return false;
+          return true;
+        })
+        .map((entry) => entry.key)
+        .toList();
+    _dropOccupancyKeys(doomed);
+  }
+
+  void _dropOccupancyKeys(List<String> keys) {
+    if (keys.isEmpty) return;
+    for (final key in keys) {
       _occupancy.remove(key);
       _occupancyFailed.remove(key);
       _occupancyRequestSeq.remove(key);
     }
-    if (doomed.isNotEmpty) update();
+    update();
   }
 
   static bool _isWriteRefusal(ApiException error) =>
