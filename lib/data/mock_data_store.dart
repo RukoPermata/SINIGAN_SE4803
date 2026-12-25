@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/network/api_transport.dart';
 import 'api_ports.dart';
 import '../feature/notifications/data/models/app_notification.dart';
 import '../feature/rooms/controllers/room_catalog_controller.dart';
@@ -13,10 +12,10 @@ import '../feature/schedules/data/models/blackout_period.dart';
 import '../feature/bookings/data/models/booking.dart';
 import '../feature/schedules/data/models/regular_schedule.dart';
 import '../feature/rooms/data/models/room.dart';
+import 'repositories/booking_repository.dart';
 import 'repositories/room_repository.dart';
 import 'repositories/schedule_repository.dart';
 import 'repositories/session_repository.dart';
-import 'services/booking_service.dart';
 import 'services/notification_service.dart';
 import 'services/room_service.dart';
 
@@ -33,7 +32,6 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     SessionRepository.instance.onAuthenticated = ({required bool restored}) {
       unawaited(syncFromServer());
     };
-    _bookings = [];
   }
 
   RoomRepository get _roomRepository => RoomRepository.instance;
@@ -42,22 +40,22 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   /// forwards so legacy callers and tests keep working during the handoff.
   ScheduleRepository get _schedules => ScheduleRepository.instance;
 
+  /// Bookings are owned by [BookingRepository]; the store only forwards so
+  /// legacy callers and tests keep working during the handoff.
+  BookingRepository get _bookingRepository => BookingRepository.instance;
+
   static MockDataStore? _instance;
 
   /// Sumber operasi backend; tes mengganti binding ini dengan fake.
   RoomApi get _roomApi => Get.find<RoomApi>();
-  BookingApi get _bookingApi => Get.find<BookingApi>();
   NotificationApi get _notificationApi => Get.find<NotificationApi>();
-
-  /// True pada implementasi produksi (berbasis jaringan), false pada fake tes.
-  bool get _remote => _roomApi is RemoteApi;
 
   /// Mengganti operasi backend (dipakai tes sebelum store disentuh).
   /// Mengosongkan seluruh data di memori tanpa menyentuh SharedPreferences.
   void clearForTest() {
     _roomRepository.reset();
     _schedules.clearForTest();
-    _bookings = [];
+    _bookingRepository.clearForTest();
     _notifications = [];
     _unreadNotificationCount = 0;
     _failedReads.clear();
@@ -81,9 +79,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
 
   // Kunci penyimpanan lokal
   static const String _kRooms = 'sg_rooms';
-  static const String _kBookings = 'sg_bookings';
 
-  late List<Booking> _bookings;
   List<AppNotification> _notifications = [];
   int _unreadNotificationCount = 0;
   bool _roomsConfirmed = false;
@@ -99,8 +95,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     _roomRepository.setAll(
       _decodeList(prefs.getString(_kRooms), Room.fromJson) ?? [],
     );
-    _bookings =
-        _decodeList(prefs.getString(_kBookings), Booking.fromJson) ?? [];
+    await _bookingRepository.load();
     await _schedules.load();
 
     update();
@@ -110,7 +105,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   Future<void> clear() async {
     _roomRepository.reset();
     await _schedules.clear();
-    _bookings = [];
+    await _bookingRepository.clear();
     _notifications = [];
     _unreadNotificationCount = 0;
     _failedReads.clear();
@@ -119,7 +114,6 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kRooms);
-      await prefs.remove(_kBookings);
     } catch (_) {}
     update();
   }
@@ -144,13 +138,10 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     final rooms = jsonEncode(
       _roomRepository.rooms.map((r) => r.toJson()).toList(),
     );
-    final bookings = jsonEncode(_bookings.map((b) => b.toJson()).toList());
     try {
       final p = await SharedPreferences.getInstance();
       if (!SessionRepository.isCurrent(origin)) return;
       await p.setString(_kRooms, rooms);
-      if (!SessionRepository.isCurrent(origin)) return;
-      await p.setString(_kBookings, bookings);
     } catch (_) {
       // Penyimpanan lokal tidak tersedia - lewati.
     }
@@ -168,8 +159,8 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   @override
   List<Room> get rooms => _roomRepository.rooms;
 
-  /// Daftar seluruh permohonan peminjaman
-  List<Booking> get bookings => List.unmodifiable(_bookings);
+  /// Daftar seluruh permohonan peminjaman (dimiliki [BookingRepository]).
+  List<Booking> get bookings => _bookingRepository.bookings;
 
   /// Daftar seluruh jadwal perkuliahan reguler mingguan
   List<RegularSchedule> get regularSchedules => _schedules.schedules;
@@ -279,7 +270,12 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
           return true;
         }),
       if (targets.contains(_readBookings))
-        read(_readBookings, _bookingApi.getBookings),
+        read(_readBookings, () async {
+          if (!await _bookingRepository.refreshBookings()) {
+            throw StateError('Booking read failed');
+          }
+          return true;
+        }),
       if (targets.contains(_readNotifications))
         read(_readNotifications, _notificationApi.getNotifications),
     ]);
@@ -291,9 +287,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     // Class and closure reads are adopted by ScheduleRepository itself.
     if (targets.contains(_readSchedules)) i++;
     if (targets.contains(_readBlackouts)) i++;
-    final bookings = targets.contains(_readBookings)
-        ? results[i++] as List<Booking>?
-        : null;
+    if (targets.contains(_readBookings)) i++;
     final notifRes = targets.contains(_readNotifications)
         ? results[i++] as ({List<AppNotification> items, int unreadCount})?
         : null;
@@ -302,7 +296,6 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
       _roomRepository.replaceFromServer(roomsResult, since: roomRevision);
       _roomsConfirmed = true;
     }
-    if (bookings != null) _bookings = bookings;
     if (notifRes != null) {
       _notifications = notifRes.items;
       _unreadNotificationCount = notifRes.unreadCount;
@@ -315,26 +308,17 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   }
 
   /// Jumlah permohonan peminjaman yang masih menunggu persetujuan
-  int get pendingCount =>
-      _bookings.where((b) => b.status == BookingStatus.pending).length;
+  int get pendingCount => _bookingRepository.pendingCount;
 
   /// Jumlah peminjaman disetujui yang kegiatannya berlangsung hari ini
-  int get approvedTodayCount {
-    final now = DateTime.now();
-    return _bookings.where((b) {
-      return b.status == BookingStatus.approved &&
-          b.date.year == now.year &&
-          b.date.month == now.month &&
-          b.date.day == now.day;
-    }).length;
-  }
+  int get approvedTodayCount => _bookingRepository.approvedTodayCount;
 
   /// Jumlah ruangan yang berstatus aktif
   int get activeRoomCount => _roomRepository.activeCount;
 
   /// Seluruh peminjaman milik seorang mahasiswa berdasarkan NIM
   List<Booking> bookingsForUser(String nim) =>
-      _bookings.where((b) => b.userNim == nim).toList();
+      _bookingRepository.bookingsForUser(nim);
 
   // ==========================================
   // ROOM METHODS
@@ -452,7 +436,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     if (clashWithClass) return false;
 
     // Bentrok peminjaman yang sudah disetujui?
-    final clashWithBooking = _bookings.any((b) {
+    final clashWithBooking = _bookingRepository.bookings.any((b) {
       if (b.roomId != roomId || b.status != BookingStatus.approved) {
         return false;
       }
@@ -469,268 +453,58 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   }
 
   // ==========================================
-  // BOOKING METHODS
+  // BOOKING METHODS (owned by BookingRepository)
   // ==========================================
 
   /// Menambah permohonan peminjaman baru (dipanggil saat mahasiswa submit form)
-  void addBooking(Booking booking) {
-    _bookings.insert(0, booking);
-    update();
-    _save();
-  }
+  void addBooking(Booking booking) => _bookingRepository.addBooking(booking);
 
-  /// Mengajukan permohonan peminjaman ke backend.
-  ///
-  /// There is no unsent local fallback: a submission that the server did not
-  /// confirm never becomes a history row. A refusal rethrows and a lost reply
-  /// propagates, so the form keeps its draft and never announces success for
-  /// an unconfirmed request. Repeat creates on an ambiguous outcome are
-  /// blocked until durable retry (task 27a) is wired.
+  /// Mengajukan permohonan peminjaman ke backend (lihat [BookingRepository]).
   Future<Booking> submitBooking({
     required Room room,
     required DateTime date,
     required String startTime,
     required String endTime,
     required String purpose,
-  }) async {
-    final session = SessionRepository.generation;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      throw ApiException(
-        'A confirmed server session is required to submit a booking',
-        kind: ApiErrorKind.offline,
-      );
-    }
-    final created = await _bookingApi.createBooking(
-      roomId: room.id,
-      date: date,
-      startTime: startTime,
-      endTime: endTime,
-      purpose: purpose,
-    );
-    if (!SessionRepository.isCurrent(session)) {
-      throw const SessionSuperseded();
-    }
-    _bookings.insert(0, created);
-    update();
-    _save();
-    SessionRepository.instance.refreshProfile().catchError((_) {});
-    return created;
-  }
-
-  /// Replaces the confirmed booking row by ID, including nulls.
-  ///
-  /// A confirmed server row is authoritative: every field (including a
-  /// cleared rejection reason, photo or inspection note) replaces the local
-  /// copy, so a decision can never leave a stale field behind.
-  void _replaceBookingById(Booking updated) {
-    final index = _bookings.indexWhere((b) => b.id == updated.id);
-    if (index == -1) return;
-    _bookings[index] = updated;
-    update();
-    _save();
-  }
+  }) => _bookingRepository.submitBooking(
+    room: room,
+    date: date,
+    startTime: startTime,
+    endTime: endTime,
+    purpose: purpose,
+  );
 
   /// Menyetujui permohonan peminjaman setelah server mengonfirmasi.
-  ///
-  /// Awaits the confirmed outcome: a refused approval rethrows and keeps the
-  /// row pending, and a lost reply is reconciled by rereading the booking by
-  /// ID rather than assuming success.
-  Future<void> approveBooking(String bookingId) async {
-    final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index == -1) return;
-    final current = _bookings[index];
-    if (current.status != BookingStatus.pending) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _replaceBookingById(
-        current.copyWith(status: BookingStatus.approved, rejectionReason: null),
-      );
-      return;
-    }
-    final session = SessionRepository.generation;
-    Booking? saved;
-    try {
-      saved = await _bookingApi.approveBooking(bookingId);
-    } on SessionSuperseded {
-      return;
-    } on ApiException catch (error) {
-      if (_isBookingWriteRefusal(error)) rethrow;
-      // Reply lost: reread the authoritative row by ID.
-      saved = await _reconcileBooking(bookingId, session);
-      if (saved == null) rethrow;
-      if (saved.status != BookingStatus.approved) {
-        throw ApiException(
-          'Booking $bookingId was not approved',
-          kind: ApiErrorKind.conflict,
-        );
-      }
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _replaceBookingById(saved);
-  }
+  Future<void> approveBooking(String bookingId) =>
+      _bookingRepository.approveBooking(bookingId);
 
   /// Menolak permohonan peminjaman dengan alasan wajib setelah konfirmasi.
-  Future<void> rejectBooking(String bookingId, String reason) async {
-    final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index == -1) return;
-    final current = _bookings[index];
-    if (current.status != BookingStatus.pending) return;
-    final cleanReason = reason.trim();
-    if (cleanReason.isEmpty) {
-      throw ApiException(
-        'A rejection reason is required',
-        kind: ApiErrorKind.validation,
-      );
-    }
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _replaceBookingById(
-        current.copyWith(
-          status: BookingStatus.rejected,
-          rejectionReason: cleanReason,
-        ),
-      );
-      return;
-    }
-    final session = SessionRepository.generation;
-    Booking? saved;
-    try {
-      saved = await _bookingApi.rejectBooking(bookingId, cleanReason);
-    } on SessionSuperseded {
-      return;
-    } on ApiException catch (error) {
-      if (_isBookingWriteRefusal(error)) rethrow;
-      saved = await _reconcileBooking(bookingId, session);
-      if (saved == null) rethrow;
-      if (saved.status != BookingStatus.rejected ||
-          saved.rejectionReason != cleanReason) {
-        throw ApiException(
-          'Booking $bookingId was not rejected as requested',
-          kind: ApiErrorKind.conflict,
-        );
-      }
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _replaceBookingById(saved);
-  }
+  Future<void> rejectBooking(String bookingId, String reason) =>
+      _bookingRepository.rejectBooking(bookingId, reason);
 
   /// Menyimpan hasil inspeksi kondisi ruangan oleh admin setelah konfirmasi.
-  ///
-  /// Awaits the confirmed row: a refusal rethrows and leaves the previous
-  /// inspection untouched, and a lost reply is reconciled by rereading by ID.
   Future<void> inspectBooking(
     String bookingId,
     String inspectionStatus, {
     String? notes,
-  }) async {
-    final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index == -1) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _replaceBookingById(
-        _bookings[index].copyWith(
-          inspectionStatus: inspectionStatus,
-          inspectionNotes: notes,
-        ),
-      );
-      return;
-    }
-    final session = SessionRepository.generation;
-    Booking? saved;
-    try {
-      saved = await _bookingApi.inspectBooking(
-        bookingId,
-        inspectionStatus: inspectionStatus,
-        inspectionNotes: notes,
-      );
-    } on SessionSuperseded {
-      return;
-    } on ApiException catch (error) {
-      if (_isBookingWriteRefusal(error)) rethrow;
-      saved = await _reconcileBooking(bookingId, session);
-      if (saved == null) rethrow;
-      if (saved.inspectionStatus != inspectionStatus) {
-        throw ApiException(
-          'Inspection for $bookingId was not recorded',
-          kind: ApiErrorKind.conflict,
-        );
-      }
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _replaceBookingById(saved);
-  }
+  }) => _bookingRepository.inspectBooking(
+    bookingId,
+    inspectionStatus,
+    notes: notes,
+  );
 
-  /// Rereads one booking by ID after a lost response; null when gone or the
-  /// session changed.
-  Future<Booking?> _reconcileBooking(String bookingId, int session) async {
-    try {
-      final rows = await _bookingApi.getBookings();
-      if (!SessionRepository.isCurrent(session)) return null;
-      for (final row in rows) {
-        if (row.id == bookingId) return row;
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static bool _isBookingWriteRefusal(ApiException error) =>
-      error.kind == ApiErrorKind.conflict ||
-      error.kind == ApiErrorKind.validation ||
-      error.kind == ApiErrorKind.authentication ||
-      error.kind == ApiErrorKind.forbidden;
-
-  Future<void> markNotificationRead(String id) async {
-    final idx = _notifications.indexWhere((n) => n.id == id);
-    if (idx != -1 && !_notifications[idx].isRead) {
-      _notifications[idx] = _notifications[idx].copyWith(isRead: true);
-      if (_unreadNotificationCount > 0) _unreadNotificationCount--;
-      update();
-    }
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      _notificationApi.markNotificationRead(id).catchError((_) {});
-    }
-  }
-
-  Future<void> markAllNotificationsRead() async {
-    _notifications = _notifications
-        .map((n) => n.copyWith(isRead: true))
-        .toList();
-    _unreadNotificationCount = 0;
-    update();
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      _notificationApi.markAllNotificationsRead().catchError((_) {});
-    }
-  }
-
-  /// Menambahkan foto kondisi ruangan sebelum atau sesudah penggunaan
+  /// Menambahkan foto kondisi ruangan sebelum atau sesudah penggunaan.
   void updatePhotos(
     String bookingId, {
     String? beforePhotoUrl,
     String? afterPhotoUrl,
     String? predictedLayout,
     double? cvConfidence,
-  }) {
-    final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index != -1) {
-      _bookings[index] = _bookings[index].copyWith(
-        beforePhotoUrl: beforePhotoUrl ?? _bookings[index].beforePhotoUrl,
-        afterPhotoUrl: afterPhotoUrl ?? _bookings[index].afterPhotoUrl,
-        predictedLayout: predictedLayout ?? _bookings[index].predictedLayout,
-        cvConfidence: cvConfidence ?? _bookings[index].cvConfidence,
-      );
-      update();
-      _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _bookingApi
-            .updateBookingPhotos(
-              bookingId,
-              beforePhotoUrl: beforePhotoUrl,
-              afterPhotoUrl: afterPhotoUrl,
-            )
-            .catchError(
-              (_) => _bookings.firstWhere(
-                (b) => b.id == bookingId,
-                orElse: () => _bookings[index],
-              ),
-            );
-      }
-    }
-  }
+  }) => _bookingRepository.updatePhotos(
+    bookingId,
+    beforePhotoUrl: beforePhotoUrl,
+    afterPhotoUrl: afterPhotoUrl,
+    predictedLayout: predictedLayout,
+    cvConfidence: cvConfidence,
+  );
 }

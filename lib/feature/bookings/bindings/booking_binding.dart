@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/booking_repository.dart';
 import '../../../data/repositories/room_repository.dart';
 import '../../rooms/data/models/availability.dart';
 import '../controllers/booking_form_view_model.dart';
@@ -9,6 +10,9 @@ class BookingBinding {
   const BookingBinding._();
 
   static RoomRepository register() => RoomRepository.instance;
+
+  /// Registers the single booking repository in the GetX container.
+  static BookingRepository registerBookings() => BookingRepository.instance;
 
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses.

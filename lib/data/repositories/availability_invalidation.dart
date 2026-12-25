@@ -1,7 +1,12 @@
 import 'package:get/get.dart';
 
+import '../../core/helper/date_time_utils.dart';
+import '../../feature/bookings/data/models/booking.dart';
+
+import 'booking_repository.dart';
 import 'room_repository.dart';
 import 'schedule_repository.dart';
+import 'session_repository.dart';
 
 /// Relays confirmed room, class and closure changes to the occupancy cache.
 ///
@@ -13,14 +18,18 @@ class AvailabilityInvalidation extends GetxController {
   AvailabilityInvalidation({
     RoomRepository? rooms,
     ScheduleRepository? schedules,
+    BookingRepository? bookings,
   }) : _rooms = rooms ?? RoomRepository.instance,
-       _schedules = schedules ?? ScheduleRepository.instance {
+       _schedules = schedules ?? ScheduleRepository.instance,
+       _bookings = bookings ?? BookingRepository.instance {
     _rooms.watch(_onRoomChange);
     _schedules.watch(_onScheduleChange);
+    _bookings.watch(_onBookingChange);
   }
 
   final RoomRepository _rooms;
   final ScheduleRepository _schedules;
+  final BookingRepository _bookings;
 
   bool _closed = false;
 
@@ -32,6 +41,9 @@ class AvailabilityInvalidation extends GetxController {
 
   /// Number of times a class or closure change invalidated projections (tests).
   int scheduleInvalidations = 0;
+
+  /// Number of times a booking change invalidated projections (tests).
+  int bookingInvalidations = 0;
 
   static AvailabilityInvalidation? _instance;
 
@@ -78,11 +90,30 @@ class AvailabilityInvalidation extends GetxController {
     );
   }
 
+  /// A confirmed booking create, approval, rejection or inspection changes the
+  /// occupancy of its room on its day, and the student's quota; both are
+  /// invalidated even when the calendar or profile tab is hidden.
+  void _onBookingChange(BookingChange change) {
+    if (_closed) return;
+    final booking = change.changed;
+    if (booking == null) return;
+    bookingInvalidations++;
+    _rooms.invalidateOccupancy(
+      roomId: booking.roomId,
+      date: CampusTime.formatCivil(booking.date),
+    );
+    // A confirmed create/approval/rejection can change the displayed quota.
+    if (change.createdId != null || booking.status != BookingStatus.pending) {
+      SessionRepository.instance.refreshProfile().catchError((_) {});
+    }
+  }
+
   @override
   void onClose() {
     _closed = true;
     _rooms.unwatch(_onRoomChange);
     _schedules.unwatch(_onScheduleChange);
+    _bookings.unwatch(_onBookingChange);
     super.onClose();
   }
 }

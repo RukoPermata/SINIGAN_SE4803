@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 
 import '../../config/routes/app_routes.dart';
 import '../../data/repositories/availability_invalidation.dart';
+import '../../feature/bookings/bindings/booking_binding.dart';
 import '../../feature/rooms/bindings/room_binding.dart';
 import '../../feature/schedules/bindings/schedule_binding.dart';
 import '../../feature/auth/controllers/auth_store.dart';
@@ -17,6 +18,7 @@ class DependencyInjection extends Bindings {
     Get.put<MockDataStore>(MockDataStore.instance, permanent: true);
     RoomBinding.register();
     ScheduleBinding.register();
+    BookingBinding.registerBookings();
     AvailabilityInvalidation.register();
     SessionRepository.onInvalidated = () {
       final navigator = Get.key.currentState;
