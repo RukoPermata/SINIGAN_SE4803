@@ -26,7 +26,8 @@ class RoomConditionScreen extends StatelessWidget {
     final hasPhotos =
         (booking.beforePhotoUrl?.isNotEmpty ?? false) ||
         (booking.afterPhotoUrl?.isNotEmpty ?? false);
-    final alreadyInspected = booking.inspectionStatus.toLowerCase() != 'pending';
+    final alreadyInspected =
+        booking.inspectionStatus.toLowerCase() != 'pending';
     return booking.status == BookingStatus.approved ||
         hasPhotos ||
         alreadyInspected;
@@ -71,8 +72,7 @@ class RoomConditionScreen extends StatelessWidget {
                   context: context,
                   store: store,
                   items: pendingReview,
-                  emptyMessage:
-                      'No room sessions need verification right now.',
+                  emptyMessage: 'No room sessions need verification right now.',
                 ),
                 _buildBookingList(
                   context: context,

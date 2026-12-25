@@ -38,7 +38,8 @@ class CvLayoutEvaluator {
     String badgeLabel,
     String summaryText,
     String noteText,
-  }) evaluate({
+  })
+  evaluate({
     required String? predictedLayout,
     required double? cvConfidence,
     required String targetLayout,
@@ -55,8 +56,7 @@ class CvLayoutEvaluator {
         badgeStatus: 'pending',
         badgeLabel: 'Awaiting Photo',
         summaryText: 'AI MobileNetV3: No analysis yet',
-        noteText:
-            'Note: Upload the after photo to run MobileNetV3 layout classification, or verify manually.',
+        noteText: 'Note: Upload the after photo to run MobileNetV3 layout classification, or verify manually.',
       );
     }
 
@@ -83,8 +83,7 @@ class CvLayoutEvaluator {
 
     String noteText;
     if (isMatching) {
-      noteText =
-          'Note: Detected room condition is Normal/Standard with confidence above 70%.';
+      noteText = 'Note: Detected room condition is Normal/Standard with confidence above 70%.';
     } else if (isTidy && !isConfident) {
       noteText =
           'Note: Detected as $label, but model confidence ($confidencePct%) is below 70%. Manual admin verification is recommended.';
@@ -182,10 +181,7 @@ class ConditionInspectionCard extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        StatusBadge(
-          status: badgeStatus,
-          customLabel: badgeLabel,
-        ),
+        StatusBadge(status: badgeStatus, customLabel: badgeLabel),
       ],
     );
   }
@@ -227,7 +223,10 @@ class ConditionInspectionCard extends StatelessWidget {
     );
   }
 
-  Widget _buildThumbnailBox({required String label, required String? imageUrl}) {
+  Widget _buildThumbnailBox({
+    required String label,
+    required String? imageUrl,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -262,7 +261,11 @@ class ConditionInspectionCard extends StatelessWidget {
     return Container(
       color: AppColors.lavender,
       alignment: Alignment.center,
-      child: const Icon(Icons.image_outlined, size: 24, color: AppColors.primary),
+      child: const Icon(
+        Icons.image_outlined,
+        size: 24,
+        color: AppColors.primary,
+      ),
     );
   }
 
@@ -276,7 +279,9 @@ class ConditionInspectionCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isMatching ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+            isMatching
+                ? Icons.check_circle_outline
+                : Icons.warning_amber_rounded,
             size: 16,
             color: isMatching ? AppColors.success : AppColors.warning,
           ),
@@ -291,7 +296,11 @@ class ConditionInspectionCard extends StatelessWidget {
               ),
             ),
           ),
-          const Icon(Icons.chevron_right, size: 18, color: AppColors.textSecondary),
+          const Icon(
+            Icons.chevron_right,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
         ],
       ),
     );
