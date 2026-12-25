@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/booking_repository.dart';
 import '../../../data/repositories/room_repository.dart';
+import '../../dashboard/controllers/admin_dashboard_controller.dart';
 import '../../rooms/data/models/availability.dart';
 import '../controllers/booking_form_view_model.dart';
 import '../controllers/booking_history_controller.dart';
@@ -26,6 +27,10 @@ class BookingBinding {
   /// Route-local admin queue model reading the confirmed booking rows.
   static BookingQueueController queueController() =>
       BookingQueueController(repository: registerBookings());
+
+  /// Route-local admin dashboard model deriving counts from the same owner.
+  static AdminDashboardController dashboardController() =>
+      AdminDashboardController(repository: registerBookings());
 
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses and submits through

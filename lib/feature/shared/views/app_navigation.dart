@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../config/theme/app_colors.dart';
+import '../../dashboard/controllers/admin_dashboard_controller.dart';
 import '../../dashboard/views/admin_dashboard_tab.dart';
 import '../../profile/views/admin_profile_screen.dart';
 import '../../bookings/bindings/booking_binding.dart';
@@ -156,6 +157,7 @@ class AppShell extends StatefulWidget {
     required this.role,
     this.studentProfileViewModel,
     this.bookingQueueViewModel,
+    this.adminDashboardViewModel,
   });
 
   final UserRole role;
@@ -165,6 +167,9 @@ class AppShell extends StatefulWidget {
 
   /// Injected admin booking queue VM; defaults to the production binding.
   final BookingQueueController? bookingQueueViewModel;
+
+  /// Injected admin dashboard VM; defaults to the production binding.
+  final AdminDashboardController? adminDashboardViewModel;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -190,6 +195,7 @@ class _AppShellState extends State<AppShell> {
 
   StudentProfileViewModel? _profileViewModel;
   BookingQueueController? _bookingQueueViewModel;
+  AdminDashboardController? _dashboardViewModel;
 
   @override
   void initState() {
@@ -200,6 +206,9 @@ class _AppShellState extends State<AppShell> {
     } else {
       _bookingQueueViewModel =
           widget.bookingQueueViewModel ?? BookingBinding.queueController();
+      _dashboardViewModel =
+          widget.adminDashboardViewModel ??
+          BookingBinding.dashboardController();
     }
   }
 
@@ -238,6 +247,9 @@ class _AppShellState extends State<AppShell> {
                 else if (destination.label == 'Requests' &&
                     widget.role == UserRole.admin)
                   BookingRequestsScreen(viewModel: _bookingQueueViewModel)
+                else if (destination.label == 'Dashboard' &&
+                    widget.role == UserRole.admin)
+                  AdminDashboardTab(viewModel: _dashboardViewModel)
                 else
                   destination.page(),
             ],

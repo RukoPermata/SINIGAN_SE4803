@@ -11,6 +11,8 @@ import '../../feature/bookings/controllers/booking_history_controller.dart'
     show BookingHistoryRepository, BookingRecoveryRepository;
 import '../../feature/bookings/controllers/booking_queue_controller.dart'
     show BookingQueueRepository;
+import '../../feature/dashboard/controllers/admin_dashboard_controller.dart'
+    show AdminDashboardRepository;
 import '../../feature/bookings/controllers/booking_submission_repository.dart';
 import '../../feature/bookings/data/models/booking.dart';
 import '../services/booking_service.dart';
@@ -47,7 +49,8 @@ class BookingRepository extends GetxController
         BookingHistoryRepository,
         BookingSubmissionRepository,
         BookingRecoveryRepository,
-        BookingQueueRepository {
+        BookingQueueRepository,
+        AdminDashboardRepository {
   BookingRepository({BookingApi? api, SubmissionStore? submissions})
     : _apiOverride = api,
       _submissionStore = submissions;

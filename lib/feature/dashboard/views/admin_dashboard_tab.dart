@@ -5,7 +5,7 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
-import '../../../data/mock_data_store.dart';
+import '../../bookings/bindings/booking_binding.dart';
 import '../../bookings/data/models/booking.dart';
 import '../../bookings/views/booking_review_screen.dart';
 import '../../bookings/views/widgets/booking_request_card.dart';
@@ -13,9 +13,13 @@ import '../../shared/views/app_navigation.dart';
 import '../controllers/admin_dashboard_controller.dart';
 
 /// Isi tab "Dashboard" admin (FR-09): sapaan, metrik booking, dan permohonan
-/// terbaru. Semua angka berasal dari [AdminDashboardController].
+/// terbaru. Semua angka berasal dari [AdminDashboardController], yang
+/// menurunkan setiap hitungan dari rekaman booking yang sudah dikonfirmasi.
 class AdminDashboardTab extends StatefulWidget {
-  const AdminDashboardTab({super.key});
+  const AdminDashboardTab({super.key, this.viewModel});
+
+  /// Injected route-local model; defaults to the production binding.
+  final AdminDashboardController? viewModel;
 
   @override
   State<AdminDashboardTab> createState() => _AdminDashboardTabState();
@@ -23,16 +27,21 @@ class AdminDashboardTab extends StatefulWidget {
 
 class _AdminDashboardTabState extends State<AdminDashboardTab> {
   late final AdminDashboardController _controller;
+  late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
-    _controller = AdminDashboardController();
+    _ownsController = widget.viewModel == null;
+    _controller = widget.viewModel ?? BookingBinding.dashboardController();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
     super.dispose();
   }
 
@@ -42,6 +51,8 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
       context,
       MaterialPageRoute(builder: (_) => BookingReviewScreen(booking: booking)),
     );
+    // A confirmed decision is published by the repository, so the counts are
+    // already re-derived; a refused one never changes them.
   }
 
   void _openBookingRequests() =>
@@ -53,13 +64,19 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
         automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            onPressed: () => _controller.reload(),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh dashboard',
+          ),
+        ],
       ),
-      body: GetBuilder<MockDataStore>(
-        init: MockDataStore.instance,
-        builder: (_) => GetBuilder<AdminDashboardController>(
-          init: _controller,
-          builder: (controller) => _buildDashboardContent(controller),
-        ),
+      body: GetBuilder<AdminDashboardController>(
+        key: ObjectKey(_controller),
+        init: _controller,
+        global: false,
+        builder: (controller) => _buildDashboardContent(controller),
       ),
     );
   }
@@ -71,15 +88,18 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         _buildWelcomeSection(),
+        if (controller.refreshFailed) _buildRefreshFailed(controller),
+        if (controller.failed) _buildFailed(controller),
         const SizedBox(height: 24),
         _buildMetricGrid(
           totalBookings: controller.totalBookings,
-          pendingBookings: controller.pendingBookings.length,
+          pendingBookings: controller.pendingCount,
           approvedBookings: controller.approvedCount,
           rejectedBookings: controller.rejectedCount,
+          approvedToday: controller.approvedTodayCount,
         ),
         const SizedBox(height: 28),
-        _buildPendingHeader(pendingCount: controller.pendingBookings.length),
+        _buildPendingHeader(pendingCount: controller.pendingCount),
         const SizedBox(height: 12),
         if (recentPendingBookings.isEmpty)
           _buildNoPendingBooking()
@@ -91,6 +111,46 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildRefreshFailed(AdminDashboardController controller) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Refresh failed. Showing last confirmed counts.',
+              style: TextStyle(fontSize: 12, color: AppColors.error),
+            ),
+          ),
+          TextButton(
+            onPressed: () => controller.reload(),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFailed(AdminDashboardController controller) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Counts could not be loaded.',
+              style: TextStyle(fontSize: 12, color: AppColors.error),
+            ),
+          ),
+          TextButton(
+            onPressed: () => controller.reload(),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -115,6 +175,7 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
     required int pendingBookings,
     required int approvedBookings,
     required int rejectedBookings,
+    required int approvedToday,
   }) {
     return GridView.count(
       crossAxisCount: 2,
@@ -151,6 +212,13 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
           icon: Icons.cancel_outlined,
           color: AppColors.error,
           backgroundColor: AppColors.errorLight,
+        ),
+        _MetricCard(
+          title: 'Today',
+          value: approvedToday.toString(),
+          icon: Icons.today_outlined,
+          color: AppColors.primary,
+          backgroundColor: AppColors.lavender,
         ),
       ],
     );
