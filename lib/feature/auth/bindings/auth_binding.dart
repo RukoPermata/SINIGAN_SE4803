@@ -1,4 +1,4 @@
-import '../../shared/data/models/user_profile.dart';
+import '../../profile/data/models/user_profile.dart';
 import '../controllers/auth_session.dart';
 import '../controllers/auth_store.dart';
 import '../controllers/login_view_model.dart';

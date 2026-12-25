@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../config/theme/app_colors.dart';
-import '../../admin/views/admin_dashboard_tab.dart';
-import '../../admin/views/admin_profile_screen.dart';
-import '../../admin/views/booking_requests_screen.dart';
-import '../../admin/views/room_condition_screen.dart';
-import '../../admin/views/schedule_management_screen.dart';
-import '../../student/views/booking_history_screen.dart';
-import '../../student/views/room_catalog_screen.dart';
-import '../../student/views/student_home_tab.dart';
-import '../../student/bindings/profile_binding.dart';
-import '../../student/views/student_profile_screen.dart';
-import '../../student/controllers/student_profile_view_model.dart';
+import '../../dashboard/views/admin_dashboard_tab.dart';
+import '../../profile/views/admin_profile_screen.dart';
+import '../../bookings/views/booking_requests_screen.dart';
+import '../../inspections/views/room_condition_screen.dart';
+import '../../schedules/views/schedule_management_screen.dart';
+import '../../bookings/views/booking_history_screen.dart';
+import '../../rooms/views/room_catalog_screen.dart';
+import '../../dashboard/views/student_home_tab.dart';
+import '../../profile/bindings/profile_binding.dart';
+import '../../profile/views/student_profile_screen.dart';
+import '../../profile/controllers/student_profile_view_model.dart';
 
 /// Peran pengguna untuk menentukan daftar tab navigasi yang ditampilkan.
 enum UserRole { student, admin }

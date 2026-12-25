@@ -1,10 +1,10 @@
 import 'package:get/get.dart';
 
-import '../../feature/admin/views/admin_dashboard_screen.dart';
+import '../../feature/dashboard/views/admin_dashboard_screen.dart';
 import '../../feature/auth/bindings/auth_binding.dart';
 import '../../feature/auth/views/login_screen.dart';
 import '../../feature/auth/views/register_screen.dart';
-import '../../feature/student/views/student_home_screen.dart';
+import '../../feature/dashboard/views/student_home_screen.dart';
 import 'app_routes.dart';
 
 /// Route table for the app shell and auth flow.

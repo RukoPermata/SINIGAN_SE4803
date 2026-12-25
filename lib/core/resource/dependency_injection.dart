@@ -1,10 +1,10 @@
 import 'package:get/get.dart';
 
 import '../../config/routes/app_routes.dart';
-import '../../feature/admin/bindings/room_binding.dart';
+import '../../feature/rooms/bindings/room_binding.dart';
 import '../../feature/auth/controllers/auth_store.dart';
-import '../../feature/shared/data/mock_data_store.dart';
-import '../../feature/shared/data/repositories/session_repository.dart';
+import '../../data/mock_data_store.dart';
+import '../../data/repositories/session_repository.dart';
 
 /// Registers the stores on the GetX container and redirects to login when the
 /// session is invalidated.

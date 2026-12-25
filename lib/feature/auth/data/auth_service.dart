@@ -1,6 +1,6 @@
-import '../../../../config/network/api_client.dart';
-import '../../../../config/network/api_transport.dart';
-import '../../shared/data/models/user_profile.dart';
+import '../../../config/network/api_client.dart';
+import '../../../config/network/api_transport.dart';
+import '../../profile/data/models/user_profile.dart';
 
 /// Auth operations injected into the stores. [ApiClientAuthApi] is the
 /// production implementation; widget tests bind a fake so no network is

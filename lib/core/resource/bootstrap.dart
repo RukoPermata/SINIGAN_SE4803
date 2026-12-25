@@ -1,8 +1,8 @@
 import '../../config/routes/app_routes.dart';
 import '../../feature/auth/controllers/auth_store.dart';
 import '../../feature/auth/data/auth_service.dart';
-import '../../feature/shared/data/api_ports.dart';
-import '../../feature/shared/data/mock_data_store.dart';
+import '../../data/api_ports.dart';
+import '../../data/mock_data_store.dart';
 
 /// Single entry point that wires the stores for an app instance.
 ///

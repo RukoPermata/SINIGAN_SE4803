@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:get/get.dart';
 
 import '../../../config/network/api_client.dart';
-import '../../shared/data/api_ports.dart';
-import '../../shared/data/mock_data_store.dart';
-import '../../shared/data/repositories/session_repository.dart';
-import '../../shared/data/services/credential_store.dart';
+import '../../../data/api_ports.dart';
+import '../../../data/mock_data_store.dart';
+import '../../../data/repositories/session_repository.dart';
+import '../../../data/services/credential_store.dart';
 import '../data/auth_service.dart';
-import '../../shared/data/models/user_profile.dart';
+import '../../profile/data/models/user_profile.dart';
 
 class AuthStore extends GetxController {
   AuthStore._internal() {
