@@ -39,3 +39,113 @@ class DateTimeUtils {
     }
   }
 }
+
+/// Pure campus clock rules for Asia/Jakarta (WIB, UTC+07:00).
+///
+/// Civil dates are valid `YYYY-MM-DD` strings; instants are only used for
+/// "now" and audit timestamps. Tests inject a fixed instant through [now].
+class CampusTime {
+  CampusTime._();
+
+  static const Duration wibOffset = Duration(hours: 7);
+
+  /// Injectable current instant. Tests replace this.
+  static DateTime Function() now = DateTime.now;
+
+  /// Restores the real device clock.
+  static void resetClock() => now = DateTime.now;
+
+  /// Fixes the clock at [instant] (tests only).
+  static void fixedClock(DateTime instant) => now = () => instant;
+
+  /// Current instant as a WIB wall-clock value, independent of device zone.
+  static DateTime wibNow() => now().toUtc().add(wibOffset);
+
+  /// WIB civil date of an instant, as `YYYY-MM-DD`.
+  static String civilDate(DateTime instant) =>
+      _formatCivil(instant.toUtc().add(wibOffset));
+
+  /// Today's civil date in WIB.
+  static String today() => civilDate(now());
+
+  /// WIB weekday of an instant: Monday 1 through Sunday 7.
+  static int dayOfWeek(DateTime instant) =>
+      instant.toUtc().add(wibOffset).weekday;
+
+  /// Today's WIB weekday.
+  static int todayWeekday() => dayOfWeek(now());
+
+  /// Inclusive WIB month bounds containing the instant.
+  static ({String start, String end}) monthBounds(DateTime instant) {
+    final wib = instant.toUtc().add(wibOffset);
+    final start = DateTime.utc(wib.year, wib.month, 1);
+    final end = DateTime.utc(wib.year, wib.month + 1, 0);
+    return (start: _formatCivil(start), end: _formatCivil(end));
+  }
+
+  /// Whether [value] is a real calendar date in strict `YYYY-MM-DD` form.
+  static bool isValidCivilDate(String value) {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+    final parts = value.split('-');
+    final year = int.parse(parts[0]);
+    final month = int.parse(parts[1]);
+    final day = int.parse(parts[2]);
+    if (month < 1 || month > 12 || day < 1) return false;
+    final date = DateTime.utc(year, month, day);
+    return date.year == year && date.month == month && date.day == day;
+  }
+
+  /// Parses `YYYY-MM-DD` into a local civil [DateTime] (no zone conversion).
+  static DateTime? parseCivilDate(String value) {
+    if (!isValidCivilDate(value)) return null;
+    final parts = value.split('-');
+    return DateTime(
+      int.parse(parts[0]),
+      int.parse(parts[1]),
+      int.parse(parts[2]),
+    );
+  }
+
+  /// Formats a civil date as `YYYY-MM-DD`.
+  static String formatCivil(DateTime date) => _formatCivil(date);
+
+  /// Parses a 24-hour `HH:mm` into minutes since midnight, or null if invalid.
+  static int? parseTimeMinutes(String value) {
+    final match = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$').firstMatch(value);
+    if (match == null) return null;
+    return int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!);
+  }
+
+  /// Same-day half-open interval `[start, end)` requires start before end.
+  static bool isValidInterval(String start, String end) {
+    final startMin = parseTimeMinutes(start);
+    final endMin = parseTimeMinutes(end);
+    return startMin != null && endMin != null && startMin < endMin;
+  }
+
+  /// Half-open interval overlap: `[startA, endA)` vs `[startB, endB)`.
+  static bool rangesOverlap(int startA, int endA, int startB, int endB) =>
+      startA < endB && startB < endA;
+
+  /// Whether [instant] has reached the WIB start of a civil date + time.
+  static bool hasReached(DateTime instant, String date, String time) {
+    final day = parseCivilDate(date);
+    final minutes = parseTimeMinutes(time);
+    if (day == null || minutes == null) return false;
+    final wibStart = DateTime.utc(
+      day.year,
+      day.month,
+      day.day,
+      minutes ~/ 60,
+      minutes % 60,
+    ).subtract(wibOffset);
+    return !instant.toUtc().isBefore(wibStart);
+  }
+
+  static String _formatCivil(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+}
