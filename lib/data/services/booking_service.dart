@@ -4,6 +4,10 @@ import '../../feature/bookings/data/models/booking.dart';
 
 abstract class BookingApi {
   Future<List<Booking>> getBookings();
+
+  /// Reads one booking by ID, the same mapped snapshot as the list.
+  Future<Booking> getBooking(String id);
+
   Future<Booking> createBooking({
     required String roomId,
     required DateTime date,
@@ -19,10 +23,29 @@ abstract class BookingApi {
     String? beforePhotoUrl,
     String? afterPhotoUrl,
   });
+
+  /// Legacy inspection write without an evidence identity.
+  ///
+  /// Kept only while older callers and tests migrate: a decision sent without
+  /// the displayed revision proves nothing about the reviewed pair, so the
+  /// supported client path is [inspectBookingWithEvidence] (task 32a retires
+  /// this one).
   Future<Booking> inspectBooking(
     String id, {
     required String inspectionStatus,
     String? inspectionNotes,
+  });
+
+  /// Versioned inspection write: sends the evidence revision the admin
+  /// actually displayed with the decision.
+  ///
+  /// A blank revision is refused locally before any request, so a missing
+  /// identity can never authorize a decision.
+  Future<Booking> inspectBookingWithEvidence(
+    String id, {
+    required String inspectionStatus,
+    String? inspectionNotes,
+    required String evidenceRevision,
   });
 }
 
@@ -46,6 +69,21 @@ class BookingService implements BookingApi {
           }
           return b.map(Booking.parseWire).toList();
         },
+      ),
+    );
+  }
+
+  /// Reads one booking by ID (the detail snapshot).
+  ///
+  /// The mapped object carries both photo URLs and the evidence revision from
+  /// one server snapshot, exactly like the list and the mutation replies.
+  @override
+  Future<Booking> getBooking(String id) {
+    return withRefresh(
+      () => transport.request<Booking>(
+        'get',
+        '/bookings/$id',
+        parse: Booking.parseWire,
       ),
     );
   }
@@ -145,6 +183,38 @@ class BookingService implements BookingApi {
       ),
     );
   }
+
+  @override
+  Future<Booking> inspectBookingWithEvidence(
+    String id, {
+    required String inspectionStatus,
+    String? inspectionNotes,
+    required String evidenceRevision,
+  }) async {
+    // A decision must name the exact revision that was displayed. A missing
+    // or blank identity is refused before any request, so an older API that
+    // ignores the field can never receive an unversioned decision from this
+    // path.
+    final revision = evidenceRevision.trim();
+    if (revision.isEmpty) {
+      throw ApiException(
+        'An evidence revision is required for inspection decisions',
+        kind: ApiErrorKind.validation,
+      );
+    }
+    return withRefresh(
+      () => transport.request<Booking>(
+        'patch',
+        '/bookings/$id/inspection',
+        body: {
+          'inspectionStatus': inspectionStatus,
+          'inspectionNotes': ?inspectionNotes,
+          'evidenceRevision': revision,
+        },
+        parse: Booking.parseWire,
+      ),
+    );
+  }
 }
 
 class ApiClientBookingApi implements BookingApi, RemoteApi {
@@ -157,6 +227,8 @@ class ApiClientBookingApi implements BookingApi, RemoteApi {
 
   @override
   Future<List<Booking>> getBookings() => _service.getBookings();
+  @override
+  Future<Booking> getBooking(String id) => _service.getBooking(id);
   @override
   Future<Booking> createBooking({
     required String roomId,
@@ -197,5 +269,17 @@ class ApiClientBookingApi implements BookingApi, RemoteApi {
     id,
     inspectionStatus: inspectionStatus,
     inspectionNotes: inspectionNotes,
+  );
+  @override
+  Future<Booking> inspectBookingWithEvidence(
+    String id, {
+    required String inspectionStatus,
+    String? inspectionNotes,
+    required String evidenceRevision,
+  }) => _service.inspectBookingWithEvidence(
+    id,
+    inspectionStatus: inspectionStatus,
+    inspectionNotes: inspectionNotes,
+    evidenceRevision: evidenceRevision,
   );
 }

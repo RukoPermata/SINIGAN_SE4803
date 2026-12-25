@@ -618,6 +618,92 @@ class BookingRepository extends GetxController
     _replaceById(saved);
   }
 
+  /// Records an inspection decision bound to the evidence the admin displayed.
+  ///
+  /// [evidenceRevision] is the exact revision of the displayed pair, never the
+  /// newest repository value: a revision that no longer matches the server's
+  /// pair is a 409, and the decision is refused instead of silently rebinding
+  /// to newer photos. A missing, blank or malformed identity is refused before
+  /// any request, so no unversioned decision can be sent from this path.
+  ///
+  /// Returns the confirmed booking, or the reread row when a lost response
+  /// reconciled to an already-recorded decision.
+  Future<Booking> inspectWithEvidence(
+    String bookingId,
+    String inspectionStatus, {
+    required String evidenceRevision,
+    String? notes,
+  }) async {
+    final current = byId(bookingId);
+    if (current == null) {
+      throw ApiException(
+        'Booking $bookingId is not in the confirmed list',
+        kind: ApiErrorKind.notFound,
+      );
+    }
+    final revision = evidenceRevision.trim();
+    if (revision.isEmpty) {
+      throw ApiException(
+        'An evidence revision is required for inspection decisions',
+        kind: ApiErrorKind.validation,
+      );
+    }
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      final offline = current.copyWith(
+        inspectionStatus: inspectionStatus,
+        inspectionNotes: notes,
+      );
+      _replaceById(offline);
+      return offline;
+    }
+    final session = SessionRepository.generation;
+    Booking? saved;
+    try {
+      saved = await _api.inspectBookingWithEvidence(
+        bookingId,
+        inspectionStatus: inspectionStatus,
+        inspectionNotes: notes,
+        evidenceRevision: revision,
+      );
+    } on SessionSuperseded {
+      throw const SessionSuperseded();
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      saved = await _reconcile(bookingId, session);
+      if (saved == null) rethrow;
+      if (saved.inspectionStatus != inspectionStatus) {
+        throw ApiException(
+          'Inspection for $bookingId was not recorded',
+          kind: ApiErrorKind.conflict,
+        );
+      }
+    }
+    if (!SessionRepository.isCurrent(session)) throw const SessionSuperseded();
+    _replaceById(saved);
+    return saved;
+  }
+
+  /// Rereads one booking by ID from the server (the detail snapshot).
+  ///
+  /// The mapped object carries both photo URLs and the evidence revision from
+  /// one server snapshot, exactly like the list. Nothing is invented: when the
+  /// read fails or the adapter is offline the local row is returned unchanged.
+  Future<Booking?> rereadBooking(String bookingId) async {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      return byId(bookingId);
+    }
+    final session = SessionRepository.generation;
+    try {
+      final row = await _api.getBooking(bookingId);
+      if (!SessionRepository.isCurrent(session)) return null;
+      if (byId(row.id) != null) _replaceById(row);
+      return row;
+    } catch (_) {
+      if (!SessionRepository.isCurrent(session)) return null;
+      return byId(bookingId);
+    }
+  }
+
   /// Rereads one booking by ID after a lost response.
   Future<Booking?> _reconcile(String bookingId, int session) async {
     try {

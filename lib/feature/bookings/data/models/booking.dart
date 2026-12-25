@@ -147,6 +147,23 @@ class Booking {
   /// proven identity; never inferred from two URLs alone.
   final String? evidenceRevision;
 
+  /// The evidence identity a decision may bind to, or null when this row
+  /// cannot authorize one.
+  ///
+  /// A missing, blank or non-string identity is not proof of anything, and a
+  /// revision only identifies evidence when both sides of the pair are
+  /// present. Nothing is ever inferred from two URLs: a row with photos but no
+  /// server revision stays null, so it awaits evidence instead of enabling a
+  /// decision. The value is opaque and is returned exactly as issued.
+  String? get provenEvidenceRevision {
+    final revision = evidenceRevision;
+    if (revision == null || revision.trim().isEmpty) return null;
+    final before = beforePhotoUrl?.trim() ?? '';
+    final after = afterPhotoUrl?.trim() ?? '';
+    if (before.isEmpty || after.isEmpty) return null;
+    return revision;
+  }
+
   /// Helper untuk membuat salinan baru objek Booking dengan field yang diperbarui
   Booking copyWith({
     String? id,
