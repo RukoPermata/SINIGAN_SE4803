@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/network/api_transport.dart';
 import '../../core/helper/date_time_utils.dart';
 import '../../feature/bookings/controllers/booking_history_controller.dart'
-    show BookingHistoryRepository;
+    show BookingHistoryRepository, BookingRecoveryRepository;
 import '../../feature/bookings/controllers/booking_submission_repository.dart';
 import '../../feature/bookings/data/models/booking.dart';
 import '../services/booking_service.dart';
@@ -41,7 +41,10 @@ class BookingChange {
 /// the POST, so a timeout, an auth replay or a restart can retry the same
 /// request with the same key. Nothing is ever submitted in the background.
 class BookingRepository extends GetxController
-    implements BookingHistoryRepository, BookingSubmissionRepository {
+    implements
+        BookingHistoryRepository,
+        BookingSubmissionRepository,
+        BookingRecoveryRepository {
   BookingRepository({BookingApi? api, SubmissionStore? submissions})
     : _apiOverride = api,
       _submissionStore = submissions;

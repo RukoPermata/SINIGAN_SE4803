@@ -17,7 +17,10 @@ class BookingBinding {
 
   /// Route-local student history model reading only the signed-in account.
   static BookingHistoryController historyController() =>
-      BookingHistoryController(repository: registerBookings());
+      BookingHistoryController(
+        repository: registerBookings(),
+        recovery: registerBookings(),
+      );
 
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses.

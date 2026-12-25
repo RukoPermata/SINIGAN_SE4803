@@ -63,6 +63,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
         body: Column(
           children: [
             _buildFilters(controller),
+            if (controller.hasPendingSubmission)
+              _buildPendingRecovery(controller),
             if (controller.refreshFailed)
               _buildRefreshFailed(controller)
             else if (controller.state == BookingHistoryState.stale &&
@@ -99,6 +101,88 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       case BookingHistoryState.ready:
         return _buildList(controller);
     }
+  }
+
+  /// Offers an explicit same-key recovery for an unresolved submission.
+  ///
+  /// Shown even when the list is empty or the room no longer accepts new
+  /// bookings: the stored input is re-sent with its original key, so a lost
+  /// reply becomes one booking. Nothing is sent until the button is pressed.
+  Widget _buildPendingRecovery(BookingHistoryController controller) {
+    final pending = controller.pendingSubmission!;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.sync_problem_outlined,
+                size: 18,
+                color: AppColors.warning,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'A booking submission could not be confirmed. Retry it '
+                  'without creating a duplicate: ${pending.date}, '
+                  '${pending.startTime}-${pending.endTime}.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColors.warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (controller.recoveryError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              controller.recoveryError!,
+              style: const TextStyle(fontSize: 11, color: AppColors.error),
+            ),
+          ],
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: controller.isRecovering
+                    ? null
+                    : controller.discardPending,
+                child: const Text('Dismiss'),
+              ),
+              const SizedBox(width: 4),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(96, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                onPressed: controller.isRecovering
+                    ? null
+                    : () => _recover(controller),
+                child: Text(controller.isRecovering ? 'Retrying...' : 'Retry'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _recover(BookingHistoryController controller) async {
+    // The repository publishes a confirmed booking, so the list rebuilds from
+    // the owner. No re-read here: a stale server list must never erase the row
+    // that was just confirmed.
+    await controller.recoverPending();
   }
 
   Widget _buildRefreshFailed(BookingHistoryController controller) {

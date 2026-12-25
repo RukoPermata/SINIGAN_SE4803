@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../config/network/api_transport.dart';
 import '../../../data/repositories/booking_repository.dart';
+import '../../../data/services/submission_store.dart';
 import '../../auth/controllers/auth_store.dart';
 import '../data/models/booking.dart';
 
@@ -12,6 +14,19 @@ abstract interface class BookingHistoryRepository {
   bool get bookingsFailed;
   VoidCallback listen(VoidCallback listener);
   Future<bool> refreshBookings();
+}
+
+/// The unresolved submission attempt history can offer to recover.
+///
+/// Recovery is always explicit: it re-sends the *stored* input with the
+/// *same* opaque key, so a lost reply becomes one booking instead of two. It
+/// is offered even when the list is empty or the room no longer accepts new
+/// bookings, and it never issues a new request on its own.
+abstract interface class BookingRecoveryRepository {
+  PendingSubmission? get pendingSubmission;
+  Future<PendingSubmission?> loadPendingSubmission();
+  Future<Booking> sendSubmission(PendingSubmission attempt);
+  Future<void> discardSubmission();
 }
 
 /// What the student history should show right now.
@@ -35,14 +50,34 @@ enum BookingHistoryState {
 /// bookings whose NIM matches the session identity. The status filter is
 /// preserved across refresh, and a failed or empty read still allows refresh
 /// without losing confirmed entries.
+///
+/// It also surfaces the signed-in account's unresolved submission attempt as
+/// an explicit recovery action: the same stored input is re-sent with its
+/// original key, so a lost reply can be reconciled from history without
+/// opening the form again — even when the list is empty or the room is now
+/// inactive. Recovery never runs automatically.
 class BookingHistoryController extends GetxController {
   BookingHistoryController({
     BookingHistoryRepository? repository,
+    BookingRecoveryRepository? recovery,
     String Function()? readIdentity,
   }) : _repository = repository ?? BookingRepository.instance,
+       _recovery = recovery ?? _defaultRecovery(repository),
        _readIdentity = readIdentity ?? _sessionIdentity;
 
+  static BookingRecoveryRepository? _defaultRecovery(
+    BookingHistoryRepository? repository,
+  ) {
+    if (repository == null) return BookingRepository.instance;
+    if (repository is BookingRecoveryRepository) {
+      return repository as BookingRecoveryRepository;
+    }
+    // A history-only fake has no durable attempt to offer.
+    return null;
+  }
+
   final BookingHistoryRepository _repository;
+  final BookingRecoveryRepository? _recovery;
   final String Function() _readIdentity;
 
   static const String allFilter = 'All';
@@ -108,6 +143,78 @@ class BookingHistoryController extends GetxController {
     await _repository.refreshBookings();
   }
 
+  // ==========================================
+  // UNRESOLVED SUBMISSION RECOVERY
+  // ==========================================
+
+  /// The unresolved attempt belonging to the signed-in account, or null.
+  ///
+  /// A record stored for another account or API host is never offered, so no
+  /// foreign draft is ever read or re-sent from history.
+  PendingSubmission? get pendingSubmission {
+    final pending = _recovery?.pendingSubmission;
+    if (pending == null) return null;
+    final nim = identity;
+    if (nim.isEmpty || pending.identity != nim) return null;
+    return pending;
+  }
+
+  /// True when an explicit same-key recovery can be offered.
+  bool get hasPendingSubmission => pendingSubmission != null;
+
+  bool _recovering = false;
+
+  /// True while the recovery request is awaiting the server.
+  bool get isRecovering => _recovering;
+
+  /// Message of the last failed recovery attempt, if any.
+  String? _recoveryError;
+
+  String? get recoveryError => _recoveryError;
+
+  /// Loads the durable attempt for the signed-in account (app restart).
+  ///
+  /// Reads only; it never sends anything.
+  Future<void> loadPending() async {
+    await _recovery?.loadPendingSubmission();
+    update();
+  }
+
+  /// Re-sends the stored attempt with its original key and exact input.
+  ///
+  /// Returns the confirmed booking, or null when nothing could be recovered.
+  /// A repeat tap while a recovery is in flight is ignored. A timeout or
+  /// outage keeps the stored attempt so a later retry reuses the same key.
+  Future<Booking?> recoverPending() async {
+    if (_recovering) return null;
+    final store = _recovery;
+    final pending = pendingSubmission;
+    if (store == null || pending == null) return null;
+    _recovering = true;
+    _recoveryError = null;
+    update();
+    try {
+      return await store.sendSubmission(pending);
+    } on ApiException catch (error) {
+      _recoveryError = error.toString();
+      return null;
+    } catch (error) {
+      _recoveryError = error.toString();
+      return null;
+    } finally {
+      _recovering = false;
+      update();
+    }
+  }
+
+  /// Abandons the stored attempt so a later draft gets a fresh key.
+  Future<void> discardPending() async {
+    if (_recovering) return;
+    await _recovery?.discardSubmission();
+    _recoveryError = null;
+    update();
+  }
+
   void setFilter(String value) {
     if (_filter == value) return;
     _filter = value;
@@ -124,6 +231,11 @@ class BookingHistoryController extends GetxController {
     if (_readIdentity == _sessionIdentity) {
       _unsubscribeAuth = AuthStore.instance.addListener(update);
     }
+    // Read-only: adopt a stored attempt written before an app restart, so the
+    // recovery action is offered without opening the form. Nothing is sent.
+    _recovery?.loadPendingSubmission().then((_) {
+      update();
+    }, onError: (_) {});
   }
 
   @override
