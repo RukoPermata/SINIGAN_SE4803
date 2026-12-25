@@ -2,45 +2,110 @@
 // Halaman detail untuk meninjau satu permohonan peminjaman.
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
-import '../../../data/mock_data_store.dart';
 import '../../../data/repositories/session_repository.dart';
+import '../bindings/booking_binding.dart';
+import '../controllers/booking_review_controller.dart';
 import '../data/models/booking.dart';
 
 /// Admin dapat:
 /// - Melihat detail lengkap permohonan.
 /// - Menyetujui permohonan.
 /// - Menolak permohonan dengan alasan wajib.
+///
+/// The screen resolves its booking by ID from the confirmed owner through
+/// [BookingReviewController] — never from a passed snapshot — so a record
+/// replaced by another admin's decision is shown as it is, a refused decision
+/// keeps the screen open with its input, and the route closes only after a
+/// confirmed decision.
 class BookingReviewScreen extends StatefulWidget {
-  const BookingReviewScreen({super.key, required this.booking});
+  const BookingReviewScreen({
+    super.key,
+    required this.bookingId,
+    this.viewModel,
+  });
 
-  /// Data booking yang sedang ditinjau.
-  final Booking booking;
+  /// ID of the booking under review.
+  final String bookingId;
+
+  /// Injected route-local model; defaults to the production binding.
+  final BookingReviewController? viewModel;
 
   @override
   State<BookingReviewScreen> createState() => _BookingReviewScreenState();
 }
 
 class _BookingReviewScreenState extends State<BookingReviewScreen> {
-  final MockDataStore _dataStore = MockDataStore.instance;
+  late final BookingReviewController _controller;
+  late final bool _ownsController;
 
-  /// Set while an approve/reject write is awaiting confirmation, so a repeat
-  /// tap cannot issue a second decision.
-  bool _deciding = false;
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.viewModel == null;
+    _controller =
+        widget.viewModel ?? BookingBinding.reviewController(widget.bookingId);
+  }
 
-  /// The booking as last confirmed; a confirmed decision replaces the route's
-  /// snapshot so the screen reflects the server row.
-  late Booking _booking = widget.booking;
-
-  /// Mengecek apakah booking masih bisa diproses.
-  bool get _isPending => _booking.status == BookingStatus.pending;
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    return GetBuilder<BookingReviewController>(
+      key: ObjectKey(_controller),
+      init: _controller,
+      global: false,
+      builder: (controller) => _buildScaffold(controller),
+    );
+  }
+
+  Widget _buildScaffold(BookingReviewController controller) {
+    final booking = controller.booking;
+    if (booking == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Request Detail')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.search_off_outlined,
+                  size: 56,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Request Not Found',
+                  style: AppTextStyles.sectionTitle,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'This request is no longer in the confirmed list.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.body.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Request Detail')),
       body: SingleChildScrollView(
@@ -48,19 +113,23 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildStatusSection(),
+            _buildStatusSection(booking),
             const SizedBox(height: 20),
-            _buildApplicantSection(),
+            _buildApplicantSection(booking),
             const SizedBox(height: 16),
-            _buildBookingSection(),
+            _buildBookingSection(booking),
             const SizedBox(height: 16),
-            _buildPurposeSection(),
-            if (_booking.rejectionReason != null) ...[
+            _buildPurposeSection(booking),
+            if (booking.rejectionReason != null) ...[
               const SizedBox(height: 16),
-              _buildRejectionReasonSection(),
+              _buildRejectionReasonSection(booking),
+            ],
+            if (controller.lastError != null) ...[
+              const SizedBox(height: 16),
+              _buildErrorSection(controller),
             ],
             const SizedBox(height: 28),
-            _buildActionButtons(),
+            _buildActionButtons(controller, booking),
           ],
         ),
       ),
@@ -68,7 +137,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   }
 
   /// Menampilkan status booking saat ini.
-  Widget _buildStatusSection() {
+  Widget _buildStatusSection(Booking booking) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -89,8 +158,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             child: Text('Request Status', style: AppTextStyles.cardTitle),
           ),
           StatusBadge(
-            status: _booking.status.value,
-            customLabel: _booking.status.label,
+            status: booking.status.value,
+            customLabel: booking.status.label,
           ),
         ],
       ),
@@ -98,65 +167,85 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   }
 
   /// Menampilkan identitas pemohon.
-  Widget _buildApplicantSection() {
+  Widget _buildApplicantSection(Booking booking) {
     return _ReviewSection(
       title: 'Applicant Information',
       icon: Icons.person_outline,
       children: [
-        _DetailRow(label: 'Name', value: _booking.userName),
-        _DetailRow(label: 'Student ID', value: _booking.userNim),
+        _DetailRow(label: 'Name', value: booking.userName),
+        _DetailRow(label: 'Student ID', value: booking.userNim),
       ],
     );
   }
 
   /// Menampilkan informasi ruangan dan jadwal.
-  Widget _buildBookingSection() {
+  Widget _buildBookingSection(Booking booking) {
     return _ReviewSection(
       title: 'Booking Information',
       icon: Icons.meeting_room_outlined,
       children: [
-        _DetailRow(label: 'Room', value: _booking.roomName),
-        _DetailRow(label: 'Building', value: _booking.building),
+        _DetailRow(label: 'Room', value: booking.roomName),
+        _DetailRow(label: 'Building', value: booking.building),
         _DetailRow(
           label: 'Date',
-          value: DateTimeUtils.formatDateLong(_booking.date),
+          value: DateTimeUtils.formatDateLong(booking.date),
         ),
         _DetailRow(
           label: 'Time',
-          value: '${_booking.startTime} - ${_booking.endTime}',
+          value: '${booking.startTime} - ${booking.endTime}',
         ),
       ],
     );
   }
 
   /// Menampilkan tujuan kegiatan.
-  Widget _buildPurposeSection() {
+  Widget _buildPurposeSection(Booking booking) {
     return _ReviewSection(
       title: 'Purpose',
       icon: Icons.description_outlined,
-      children: [Text(_booking.purpose, style: AppTextStyles.body)],
+      children: [Text(booking.purpose, style: AppTextStyles.body)],
     );
   }
 
   /// Menampilkan alasan penolakan jika booking pernah ditolak.
-  Widget _buildRejectionReasonSection() {
+  Widget _buildRejectionReasonSection(Booking booking) {
     return _ReviewSection(
       title: 'Rejection Reason',
       icon: Icons.info_outline,
       children: [
         Text(
-          _booking.rejectionReason!,
+          booking.rejectionReason!,
           style: AppTextStyles.body.copyWith(color: AppColors.error),
         ),
       ],
     );
   }
 
+  /// Menampilkan kegagalan keputusan terakhir; layar tetap terbuka.
+  Widget _buildErrorSection(BookingReviewController controller) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.errorLight,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        controller.lastError!,
+        style: const TextStyle(fontSize: 12, color: AppColors.error),
+      ),
+    );
+  }
+
   /// Menampilkan tombol aksi approve dan reject.
   ///
-  /// Tombol hanya muncul ketika status booking masih pending.
-  Widget _buildActionButtons() {
-    if (!_isPending) {
+  /// Tombol hanya muncul ketika status booking masih pending, dan dinonaktifkan
+  /// selama keputusan masih menunggu konfirmasi server.
+  Widget _buildActionButtons(
+    BookingReviewController controller,
+    Booking booking,
+  ) {
+    if (booking.status != BookingStatus.pending) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(16),
@@ -177,16 +266,22 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: _deciding ? null : _approveBooking,
+            onPressed: controller.isDeciding
+                ? null
+                : () => _approveBooking(controller),
             icon: const Icon(Icons.check),
-            label: const Text('Approve Request'),
+            label: Text(
+              controller.isDeciding ? 'Approving...' : 'Approve Request',
+            ),
           ),
         ),
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: _deciding ? null : _rejectBooking,
+            onPressed: controller.isDeciding
+                ? null
+                : () => _rejectBooking(controller),
             icon: const Icon(Icons.close),
             label: const Text('Reject Request'),
             style: OutlinedButton.styleFrom(
@@ -204,7 +299,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   }
 
   /// Menampilkan dialog konfirmasi approve.
-  Future<void> _approveBooking() async {
+  Future<void> _approveBooking(BookingReviewController controller) async {
     final shouldApprove = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -242,91 +337,99 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       },
     );
 
-    if (shouldApprove != true || _deciding) {
+    if (shouldApprove != true || controller.isDeciding) {
       return;
     }
 
     final session = SessionRepository.generation;
-    setState(() => _deciding = true);
+    final ReviewDecisionOutcome outcome;
     try {
-      await _dataStore.approveBooking(_booking.id);
+      outcome = await controller.approve();
+    } on SessionSuperseded {
+      return;
     } catch (error) {
       if (!mounted || !SessionRepository.isCurrent(session)) return;
-      setState(() => _deciding = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not approve: $error'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      _showError('Could not approve: $error');
       return;
     }
     // A completion from a superseded session must not surface as success.
     if (!mounted || !SessionRepository.isCurrent(session)) return;
-    final confirmed = _dataStore.bookings
-        .where((b) => b.id == _booking.id)
-        .firstOrNull;
-    setState(() {
-      if (confirmed != null) _booking = confirmed;
-      _deciding = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Request approved successfully.')),
+    if (outcome == ReviewDecisionOutcome.confirmed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Request approved successfully.')),
+      );
+      Navigator.pop(context, true);
+      return;
+    }
+    _showError(
+      controller.lastError == null
+          ? 'Could not approve this request.'
+          : 'Could not approve: ${controller.lastError}',
     );
-    Navigator.pop(context, true);
   }
 
   /// Menampilkan dialog input alasan penolakan.
-  Future<void> _rejectBooking() async {
+  Future<void> _rejectBooking(BookingReviewController controller) async {
     final reason = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => const _RejectReasonDialog(),
+      builder: (dialogContext) =>
+          _RejectReasonDialog(initialReason: controller.rejectionReason),
     );
 
-    if (reason == null || reason.isEmpty || _deciding) {
+    if (reason == null || reason.isEmpty || controller.isDeciding) {
       return;
     }
+    // The entered reason is kept on a refusal so a retry does not lose it.
+    controller.setRejectionReason(reason);
 
     final session = SessionRepository.generation;
-    setState(() => _deciding = true);
+    final ReviewDecisionOutcome outcome;
     try {
-      await _dataStore.rejectBooking(_booking.id, reason);
+      outcome = await controller.reject();
+    } on SessionSuperseded {
+      return;
     } catch (error) {
       if (!mounted || !SessionRepository.isCurrent(session)) return;
-      setState(() => _deciding = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not reject: $error'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      _showError('Could not reject: $error');
       return;
     }
     if (!mounted || !SessionRepository.isCurrent(session)) return;
-    final confirmed = _dataStore.bookings
-        .where((b) => b.id == _booking.id)
-        .firstOrNull;
-    setState(() {
-      if (confirmed != null) _booking = confirmed;
-      _deciding = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Request rejected successfully.')),
+    if (outcome == ReviewDecisionOutcome.confirmed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Request rejected successfully.')),
+      );
+      Navigator.pop(context, true);
+      return;
+    }
+    _showError(
+      controller.lastError == null
+          ? 'Could not reject this request.'
+          : 'Could not reject: ${controller.lastError}',
     );
-    Navigator.pop(context, true);
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+    );
   }
 }
 
 /// Dialog untuk menginput alasan penolakan booking.
 class _RejectReasonDialog extends StatefulWidget {
-  const _RejectReasonDialog();
+  const _RejectReasonDialog({this.initialReason = ''});
+
+  /// A reason kept from an earlier refused attempt.
+  final String initialReason;
 
   @override
   State<_RejectReasonDialog> createState() => _RejectReasonDialogState();
 }
 
 class _RejectReasonDialogState extends State<_RejectReasonDialog> {
-  final TextEditingController _reasonController = TextEditingController();
+  late final TextEditingController _reasonController = TextEditingController(
+    text: widget.initialReason,
+  );
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   @override

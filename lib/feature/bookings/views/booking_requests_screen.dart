@@ -51,7 +51,9 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
   Future<void> _openBookingDetail(Booking booking) async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => BookingReviewScreen(booking: booking)),
+      MaterialPageRoute(
+        builder: (_) => BookingReviewScreen(bookingId: booking.id),
+      ),
     );
     // A confirmed decision is published by the repository, so the queue is
     // already rebuilt from the owner; no stale snapshot survives.

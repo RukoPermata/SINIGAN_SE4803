@@ -11,6 +11,8 @@ import '../../feature/bookings/controllers/booking_history_controller.dart'
     show BookingHistoryRepository, BookingRecoveryRepository;
 import '../../feature/bookings/controllers/booking_queue_controller.dart'
     show BookingQueueRepository;
+import '../../feature/bookings/controllers/booking_review_controller.dart'
+    show BookingReviewRepository;
 import '../../feature/dashboard/controllers/admin_dashboard_controller.dart'
     show AdminDashboardRepository;
 import '../../feature/bookings/controllers/booking_submission_repository.dart';
@@ -50,7 +52,8 @@ class BookingRepository extends GetxController
         BookingSubmissionRepository,
         BookingRecoveryRepository,
         BookingQueueRepository,
-        AdminDashboardRepository {
+        AdminDashboardRepository,
+        BookingReviewRepository {
   BookingRepository({BookingApi? api, SubmissionStore? submissions})
     : _apiOverride = api,
       _submissionStore = submissions;
@@ -112,6 +115,7 @@ class BookingRepository extends GetxController
       bookings.where((b) => b.userNim == nim).toList();
 
   /// The booking with this ID, or null when unknown.
+  @override
   Booking? byId(String id) {
     for (final b in _bookings) {
       if (b.id == id) return b;
@@ -455,6 +459,7 @@ class BookingRepository extends GetxController
       error.kind == ApiErrorKind.conflict;
 
   /// Approves a pending booking after the server confirms it.
+  @override
   Future<void> approveBooking(String bookingId) async {
     final current = byId(bookingId);
     if (current == null || current.status != BookingStatus.pending) return;
@@ -486,6 +491,7 @@ class BookingRepository extends GetxController
   }
 
   /// Rejects a pending booking with a trimmed, nonblank reason.
+  @override
   Future<void> rejectBooking(String bookingId, String reason) async {
     final current = byId(bookingId);
     if (current == null || current.status != BookingStatus.pending) return;

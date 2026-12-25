@@ -7,6 +7,7 @@ import '../../rooms/data/models/availability.dart';
 import '../controllers/booking_form_view_model.dart';
 import '../controllers/booking_history_controller.dart';
 import '../controllers/booking_queue_controller.dart';
+import '../controllers/booking_review_controller.dart';
 
 /// Wires booking route ViewModels to the shared repositories.
 class BookingBinding {
@@ -31,6 +32,13 @@ class BookingBinding {
   /// Route-local admin dashboard model deriving counts from the same owner.
   static AdminDashboardController dashboardController() =>
       AdminDashboardController(repository: registerBookings());
+
+  /// Route-local review model resolving one booking by ID from the owner.
+  static BookingReviewController reviewController(String bookingId) =>
+      BookingReviewController(
+        bookingId: bookingId,
+        repository: registerBookings(),
+      );
 
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses and submits through
