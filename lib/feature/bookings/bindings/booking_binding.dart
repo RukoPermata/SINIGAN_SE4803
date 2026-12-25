@@ -23,7 +23,8 @@ class BookingBinding {
       );
 
   /// Route-local form model that validates the edited slot against the same
-  /// authenticated occupancy projection the calendar uses.
+  /// authenticated occupancy projection the calendar uses and submits through
+  /// the durable attempt owner.
   static BookingFormViewModel formViewModel({
     required String roomId,
     required DateTime date,
@@ -32,6 +33,7 @@ class BookingBinding {
   }) => BookingFormViewModel(
     roomId: roomId,
     repository: _OccupancyAdapter(),
+    submissions: registerBookings(),
     date: date,
     startTime: startTime,
     endTime: endTime,

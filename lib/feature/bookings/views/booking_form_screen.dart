@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../config/network/api_transport.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
-import '../../../data/mock_data_store.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../../rooms/data/models/room.dart';
 import '../bindings/booking_binding.dart';
@@ -42,7 +40,6 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
   late final BookingFormViewModel _controller;
   late final bool _ownsController;
-  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -61,6 +58,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
         );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.ensureLoaded();
+      _controller.loadUnresolved();
     });
   }
 
@@ -75,12 +73,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   }
 
   Future<void> _pickDate() async {
-    final today = CampusTime.wibNow();
     final picked = await showDatePicker(
       context: context,
       initialDate: _controller.date,
-      firstDate: DateTime(today.year, today.month, today.day),
-      lastDate: today.add(const Duration(days: 60)),
+      firstDate: _controller.firstSelectableDate,
+      lastDate: _controller.lastSelectableDate,
     );
     if (picked != null) _controller.setDate(picked);
   }
@@ -106,18 +103,13 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+    if (!_formKey.currentState!.validate()) return;
+    if (_controller.isSubmitting) return;
 
-    if (_controller.isUncertain) {
-      _showError(
-        'The previous submission could not be confirmed. '
-        'Retry from History before submitting again.',
-      );
-      return;
-    }
-
+    // A repeat tap while a write is in flight, a blocked slot or an unresolved
+    // hold all refuse locally; nothing leaves the device until the VM allows it.
     final check = _controller.checkSlot();
-    if (check != BookingSlotCheck.ok) {
+    if (!_controller.retriesUnresolvedAttempt && check != BookingSlotCheck.ok) {
       _showError(
         _controller.blockingMessage ?? 'The selected slot is not free.',
       );
@@ -125,46 +117,45 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     }
 
     final session = SessionRepository.generation;
-    setState(() => _isSubmitting = true);
+    final BookingSubmitOutcome outcome;
     try {
-      await MockDataStore.instance.submitBooking(
-        room: widget.room,
-        date: _controller.date,
-        startTime: _controller.startTime,
-        endTime: _controller.endTime,
-        purpose: _purposeController.text.trim(),
-      );
-
+      outcome = await _controller.submit(purpose: _purposeController.text);
+    } on SessionSuperseded {
       // A completion from a superseded session must not surface as success.
-      if (!mounted || !SessionRepository.isCurrent(session)) return;
-      Get.snackbar(
-        'Request Submitted',
-        'Your request for ${widget.room.name} is awaiting admin approval.',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: AppColors.success,
-        colorText: Colors.white,
-        margin: const EdgeInsets.all(16),
-      );
-
-      Get.off(() => const BookingHistoryScreen());
-    } on ApiException catch (error) {
-      if (!mounted || !SessionRepository.isCurrent(session)) return;
-      // A timeout or offline outcome is ambiguous: block a repeat create so a
-      // lost reply can never become a second request. A definite refusal
-      // (validation/conflict/auth) keeps the draft editable for a fresh try.
-      if (error.kind == ApiErrorKind.timeout ||
-          error.kind == ApiErrorKind.offline) {
-        _controller.markUncertain();
-      }
-      _showError(error.toString());
+      return;
     } catch (error) {
       if (!mounted || !SessionRepository.isCurrent(session)) return;
-      _controller.markUncertain();
       _showError(error.toString());
-    } finally {
-      if (mounted && SessionRepository.isCurrent(session)) {
-        setState(() => _isSubmitting = false);
-      }
+      return;
+    }
+    if (!mounted || !SessionRepository.isCurrent(session)) return;
+
+    switch (outcome) {
+      case BookingSubmitOutcome.confirmed:
+        Get.snackbar(
+          'Request Submitted',
+          'Your request for ${widget.room.name} is awaiting admin approval.',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.success,
+          colorText: Colors.white,
+          margin: const EdgeInsets.all(16),
+        );
+        // Only a confirmed creation opens history.
+        Get.off(() => const BookingHistoryScreen());
+      case BookingSubmitOutcome.refused:
+        // The draft and its purpose stay on the screen; a 409 also refreshed
+        // the selected day so the new occupancy is visible.
+        _showError(_controller.lastError ?? 'The request was refused.');
+      case BookingSubmitOutcome.unresolved:
+        // Ambiguous: the attempt stays stored under its key. Submitting the
+        // identical draft again reconciles that attempt instead of creating a
+        // second request.
+        _showError(
+          '${_controller.lastError ?? 'The request could not be confirmed.'} '
+          'Retry the same draft, or recover it from History.',
+        );
+      case BookingSubmitOutcome.blocked:
+        _showError(_controller.lastError ?? 'The selected slot is not free.');
     }
   }
 
@@ -265,8 +256,8 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             _buildInfoNote(),
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: _isSubmitting ? null : _submit,
-              icon: _isSubmitting
+              onPressed: _submit,
+              icon: controller.isSubmitting
                   ? const SizedBox(
                       height: 18,
                       width: 18,
@@ -276,7 +267,9 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                       ),
                     )
                   : const Icon(Icons.send_rounded, size: 18),
-              label: Text(_isSubmitting ? 'Submitting...' : 'Submit Request'),
+              label: Text(
+                controller.isSubmitting ? 'Submitting...' : 'Submit Request',
+              ),
             ),
           ],
         ),

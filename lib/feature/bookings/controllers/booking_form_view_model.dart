@@ -1,8 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../config/network/api_transport.dart';
 import '../../../core/helper/date_time_utils.dart';
+import '../../../data/repositories/session_repository.dart'
+    show SessionSuperseded;
+import '../../../data/services/submission_store.dart';
 import '../../rooms/data/models/availability.dart';
+import '../data/models/booking.dart';
+import 'booking_submission_repository.dart';
 
 /// Occupancy source the booking form checks before submitting.
 abstract interface class BookingOccupancyRepository {
@@ -37,12 +43,37 @@ enum BookingSlotCheck {
   failed,
 }
 
+/// What one submit attempt produced.
+enum BookingSubmitOutcome {
+  /// The server confirmed a booking: open history.
+  confirmed,
+
+  /// A definite refusal (400/401/403/409). The draft stays editable; a 409
+  /// also refreshed the selected day so the new occupancy is visible.
+  refused,
+
+  /// The outcome is ambiguous (timeout, outage, 5xx, malformed reply). The
+  /// attempt stays stored under its key so an explicit retry is safe.
+  unresolved,
+
+  /// Nothing was sent: a blocked slot, a submit already in flight, or a draft
+  /// with no durable owner.
+  blocked,
+}
+
 /// ViewModel for the booking form.
 ///
 /// Validates the *edited* day and time against the same authenticated
 /// occupancy projection the calendar uses, never against personal history.
 /// A draft can always be edited while availability is unknown or failed;
 /// only submission is blocked until a confirmed free slot is known.
+///
+/// Submission runs through the durable attempt owner
+/// ([BookingSubmissionRepository]): the exact input and its opaque key are
+/// persisted before the POST, and a repeat submit of the identical draft
+/// reconciles that attempt by key instead of treating it as a fresh
+/// availability check — so a retry still works when the room no longer accepts
+/// new bookings.
 class BookingFormViewModel extends GetxController {
   BookingFormViewModel({
     required this.roomId,
@@ -50,10 +81,14 @@ class BookingFormViewModel extends GetxController {
     required this.date,
     required this.startTime,
     required this.endTime,
+    this.submissions,
   });
 
   final String roomId;
   final BookingOccupancyRepository repository;
+
+  /// Durable attempt owner; the production binding injects the repository.
+  final BookingSubmissionRepository? submissions;
 
   /// Selected activity day (civil, no zone conversion).
   DateTime date;
@@ -69,6 +104,16 @@ class BookingFormViewModel extends GetxController {
   /// Civil `YYYY-MM-DD` for the selected day.
   String get civilDate => CampusTime.formatCivil(date);
 
+  /// Earliest activity day the picker offers, in Asia/Jakarta.
+  DateTime get firstSelectableDate {
+    final today = CampusTime.wibNow();
+    return DateTime(today.year, today.month, today.day);
+  }
+
+  /// Latest activity day the picker offers, 60 days after the first.
+  DateTime get lastSelectableDate =>
+      firstSelectableDate.add(const Duration(days: 60));
+
   /// Confirmed projection for the selected day, or null while unknown.
   RoomAvailability? get availability =>
       repository.occupancyFor(roomId, civilDate);
@@ -76,6 +121,15 @@ class BookingFormViewModel extends GetxController {
   bool get isFailed => repository.occupancyFailedFor(roomId, civilDate);
 
   bool get isLoading => repository.occupancyLoading(roomId, civilDate);
+
+  /// The exact draft input that would be submitted right now.
+  SubmissionInput inputFor(String purpose) => SubmissionInput(
+    roomId: roomId,
+    date: civilDate,
+    startTime: startTime,
+    endTime: endTime,
+    purpose: purpose.trim(),
+  );
 
   /// The selected day changed; reload its occupancy and ignore older replies.
   void setDate(DateTime next) {
@@ -114,6 +168,36 @@ class BookingFormViewModel extends GetxController {
     await reload();
   }
 
+  /// Adopts a durable attempt written before an app restart.
+  ///
+  /// Reads only; nothing is submitted. A record for another account or API
+  /// host is never adopted.
+  Future<void> loadUnresolved() async {
+    await submissions?.loadPendingSubmission();
+    update();
+  }
+
+  /// The stored attempt for the signed-in account, when there is one.
+  PendingSubmission? get unresolvedAttempt => submissions?.pendingSubmission;
+
+  /// True when the current draft is byte-identical to the stored attempt.
+  ///
+  /// Such a draft is reconciled by key: submitting retries the stored attempt
+  /// with its original key and input instead of a fresh availability check.
+  bool get retriesUnresolvedAttempt {
+    final pending = unresolvedAttempt;
+    if (pending == null) return false;
+    return pending.input.matches(
+      SubmissionInput(
+        roomId: roomId,
+        date: civilDate,
+        startTime: startTime,
+        endTime: endTime,
+        purpose: pending.input.purpose,
+      ),
+    );
+  }
+
   /// Checks the currently selected interval against confirmed occupancy.
   ///
   /// Re-evaluated on every submit and on every edit, so a changed day or time
@@ -149,14 +233,20 @@ class BookingFormViewModel extends GetxController {
     return BookingSlotCheck.ok;
   }
 
-  /// True only for a confirmed free interval with no unresolved ambiguity.
-  bool get canSubmit => !_uncertain && checkSlot() == BookingSlotCheck.ok;
+  /// True only for a confirmed free interval with no unresolved ambiguity, or
+  /// for an explicit same-key retry of the stored unresolved attempt.
+  bool get canSubmit {
+    if (_submitting) return false;
+    if (retriesUnresolvedAttempt) return true;
+    if (_uncertain) return false;
+    return checkSlot() == BookingSlotCheck.ok;
+  }
 
   /// Set when a submission outcome was ambiguous (a timeout or a lost reply).
   ///
-  /// Until durable key-based retry is wired (task 27a), a repeat create on an
-  /// ambiguous outcome is blocked so a lost response can never produce two
-  /// requests. The draft stays editable; only resubmission is held.
+  /// With a durable owner the stored attempt is what makes a retry safe, so a
+  /// matching draft stays submittable and reuses the same key. Without one (a
+  /// bare test model) a repeat create is held until cleared.
   bool _uncertain = false;
 
   bool get isUncertain => _uncertain;
@@ -174,6 +264,111 @@ class BookingFormViewModel extends GetxController {
     _uncertain = false;
     update();
   }
+
+  bool _submitting = false;
+
+  /// True while a submit is awaiting the server.
+  bool get isSubmitting => _submitting;
+
+  BookingSubmitOutcome? _lastOutcome;
+
+  /// Outcome of the last submit, or null before the first one.
+  BookingSubmitOutcome? get lastOutcome => _lastOutcome;
+
+  String? _lastError;
+
+  /// Message of the last refusal or block, when there was one.
+  String? get lastError => _lastError;
+
+  Booking? _confirmed;
+
+  /// The confirmed booking of the last successful submit.
+  Booking? get confirmedBooking => _confirmed;
+
+  /// Submits the draft through the durable attempt owner.
+  ///
+  /// A double tap cannot issue a second request: while one submit is in
+  /// flight the outcome is [BookingSubmitOutcome.blocked] and nothing is sent.
+  /// The identical draft reuses the stored key, so a lost reply is reconciled
+  /// rather than repeated; a 409 refreshes the selected day and keeps the
+  /// draft so the purpose text survives.
+  Future<BookingSubmitOutcome> submit({required String purpose}) async {
+    if (_submitting) return BookingSubmitOutcome.blocked;
+    final store = submissions;
+    if (store == null) {
+      // No durable owner: nothing can be sent safely.
+      _lastOutcome = BookingSubmitOutcome.blocked;
+      _lastError = 'This submission could not be sent.';
+      update();
+      return BookingSubmitOutcome.blocked;
+    }
+    final input = inputFor(purpose);
+    if (!retriesUnresolvedAttempt) {
+      if (_uncertain) {
+        _lastOutcome = BookingSubmitOutcome.blocked;
+        _lastError =
+            'The previous submission could not be confirmed. '
+            'Retry it from History before submitting again.';
+        update();
+        return BookingSubmitOutcome.blocked;
+      }
+      final check = checkSlot();
+      if (check != BookingSlotCheck.ok) {
+        _lastOutcome = BookingSubmitOutcome.blocked;
+        _lastError = blockingMessage;
+        update();
+        return BookingSubmitOutcome.blocked;
+      }
+    }
+
+    _submitting = true;
+    _lastOutcome = null;
+    _lastError = null;
+    update();
+    try {
+      final attempt = await store.beginSubmission(input);
+      final booking = await store.sendSubmission(attempt);
+      _confirmed = booking;
+      _uncertain = false;
+      _lastOutcome = BookingSubmitOutcome.confirmed;
+      return BookingSubmitOutcome.confirmed;
+    } on SessionSuperseded {
+      // The caller discards a completion from a superseded session.
+      _lastOutcome = null;
+      rethrow;
+    } on ApiException catch (error) {
+      _lastError = error.toString();
+      if (error.kind == ApiErrorKind.conflict) {
+        // The day changed under the draft: keep the purpose and refresh the
+        // selected day so the new occupancy is visible before another try.
+        _lastOutcome = BookingSubmitOutcome.refused;
+        await reload();
+      } else if (_isAmbiguous(error)) {
+        _uncertain = true;
+        _lastOutcome = BookingSubmitOutcome.unresolved;
+      } else {
+        _lastOutcome = BookingSubmitOutcome.refused;
+      }
+      return _lastOutcome!;
+    } catch (error) {
+      _lastError = error.toString();
+      _uncertain = true;
+      _lastOutcome = BookingSubmitOutcome.unresolved;
+      return BookingSubmitOutcome.unresolved;
+    } finally {
+      _submitting = false;
+      update();
+    }
+  }
+
+  /// A timeout, an outage, a server error or a malformed reply leaves the
+  /// outcome unknown: the attempt stays stored under its key.
+  static bool _isAmbiguous(ApiException error) =>
+      error.kind == ApiErrorKind.timeout ||
+      error.kind == ApiErrorKind.offline ||
+      error.kind == ApiErrorKind.server ||
+      error.kind == ApiErrorKind.malformedResponse ||
+      error.kind == ApiErrorKind.throttled;
 
   /// Human-readable reason the selected slot cannot be submitted.
   String? get blockingMessage {
