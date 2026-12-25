@@ -74,7 +74,7 @@ class _InspectionRepositoryAdapter
     String inspectionStatus, {
     required String evidenceRevision,
     String? notes,
-  }) => _bookings.inspectWithEvidence(
+  }) => _bookings.inspectBooking(
     bookingId,
     inspectionStatus,
     evidenceRevision: evidenceRevision,

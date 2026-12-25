@@ -576,59 +576,18 @@ class BookingRepository extends GetxController
     _replaceById(saved);
   }
 
-  /// Records an inspection decision after the server confirms it.
-  Future<void> inspectBooking(
-    String bookingId,
-    String inspectionStatus, {
-    String? notes,
-  }) async {
-    final current = byId(bookingId);
-    if (current == null) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _replaceById(
-        current.copyWith(
-          inspectionStatus: inspectionStatus,
-          inspectionNotes: notes,
-        ),
-      );
-      return;
-    }
-    final session = SessionRepository.generation;
-    Booking? saved;
-    try {
-      saved = await _api.inspectBooking(
-        bookingId,
-        inspectionStatus: inspectionStatus,
-        inspectionNotes: notes,
-      );
-    } on SessionSuperseded {
-      return;
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      saved = await _reconcile(bookingId, session);
-      if (saved == null) rethrow;
-      if (saved.inspectionStatus != inspectionStatus) {
-        throw ApiException(
-          'Inspection for $bookingId was not recorded',
-          kind: ApiErrorKind.conflict,
-        );
-      }
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _replaceById(saved);
-  }
-
   /// Records an inspection decision bound to the evidence the admin displayed.
   ///
   /// [evidenceRevision] is the exact revision of the displayed pair, never the
   /// newest repository value: a revision that no longer matches the server's
   /// pair is a 409, and the decision is refused instead of silently rebinding
   /// to newer photos. A missing, blank or malformed identity is refused before
-  /// any request, so no unversioned decision can be sent from this path.
+  /// any request, so no unversioned decision can be sent from this path — the
+  /// unversioned inspection write was retired.
   ///
   /// Returns the confirmed booking, or the reread row when a lost response
   /// reconciled to an already-recorded decision.
-  Future<Booking> inspectWithEvidence(
+  Future<Booking> inspectBooking(
     String bookingId,
     String inspectionStatus, {
     required String evidenceRevision,
@@ -659,7 +618,7 @@ class BookingRepository extends GetxController
     final session = SessionRepository.generation;
     Booking? saved;
     try {
-      saved = await _api.inspectBookingWithEvidence(
+      saved = await _api.inspectBooking(
         bookingId,
         inspectionStatus: inspectionStatus,
         inspectionNotes: notes,

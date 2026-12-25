@@ -24,24 +24,13 @@ abstract class BookingApi {
     String? afterPhotoUrl,
   });
 
-  /// Legacy inspection write without an evidence identity.
+  /// Records an inspection decision bound to the evidence the admin displayed.
   ///
-  /// Kept only while older callers and tests migrate: a decision sent without
-  /// the displayed revision proves nothing about the reviewed pair, so the
-  /// supported client path is [inspectBookingWithEvidence] (task 32a retires
-  /// this one).
+  /// The displayed revision is required: a missing, blank or malformed identity
+  /// is refused before any request, so no unversioned decision can be sent from
+  /// the client. A revision that no longer matches the server's pair is a 409,
+  /// never silently rebound to newer photos.
   Future<Booking> inspectBooking(
-    String id, {
-    required String inspectionStatus,
-    String? inspectionNotes,
-  });
-
-  /// Versioned inspection write: sends the evidence revision the admin
-  /// actually displayed with the decision.
-  ///
-  /// A blank revision is refused locally before any request, so a missing
-  /// identity can never authorize a decision.
-  Future<Booking> inspectBookingWithEvidence(
     String id, {
     required String inspectionStatus,
     String? inspectionNotes,
@@ -170,31 +159,11 @@ class BookingService implements BookingApi {
     String id, {
     required String inspectionStatus,
     String? inspectionNotes,
-  }) {
-    return withRefresh(
-      () => transport.request<Booking>(
-        'patch',
-        '/bookings/$id/inspection',
-        body: {
-          'inspectionStatus': inspectionStatus,
-          'inspectionNotes': ?inspectionNotes,
-        },
-        parse: Booking.parseWire,
-      ),
-    );
-  }
-
-  @override
-  Future<Booking> inspectBookingWithEvidence(
-    String id, {
-    required String inspectionStatus,
-    String? inspectionNotes,
     required String evidenceRevision,
   }) async {
-    // A decision must name the exact revision that was displayed. A missing
-    // or blank identity is refused before any request, so an older API that
-    // ignores the field can never receive an unversioned decision from this
-    // path.
+    // A decision must name the exact revision that was displayed. A missing or
+    // blank identity is refused before any request, so a server that ignores
+    // the field can never receive an unversioned decision from this client.
     final revision = evidenceRevision.trim();
     if (revision.isEmpty) {
       throw ApiException(
@@ -265,18 +234,8 @@ class ApiClientBookingApi implements BookingApi, RemoteApi {
     String id, {
     required String inspectionStatus,
     String? inspectionNotes,
-  }) => _service.inspectBooking(
-    id,
-    inspectionStatus: inspectionStatus,
-    inspectionNotes: inspectionNotes,
-  );
-  @override
-  Future<Booking> inspectBookingWithEvidence(
-    String id, {
-    required String inspectionStatus,
-    String? inspectionNotes,
     required String evidenceRevision,
-  }) => _service.inspectBookingWithEvidence(
+  }) => _service.inspectBooking(
     id,
     inspectionStatus: inspectionStatus,
     inspectionNotes: inspectionNotes,

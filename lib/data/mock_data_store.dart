@@ -482,17 +482,6 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   Future<void> rejectBooking(String bookingId, String reason) =>
       _bookingRepository.rejectBooking(bookingId, reason);
 
-  /// Menyimpan hasil inspeksi kondisi ruangan oleh admin setelah konfirmasi.
-  Future<void> inspectBooking(
-    String bookingId,
-    String inspectionStatus, {
-    String? notes,
-  }) => _bookingRepository.inspectBooking(
-    bookingId,
-    inspectionStatus,
-    notes: notes,
-  );
-
   /// Menambahkan foto kondisi ruangan sebelum atau sesudah penggunaan.
   void updatePhotos(
     String bookingId, {
