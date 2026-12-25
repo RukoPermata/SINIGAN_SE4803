@@ -5,6 +5,7 @@ import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../feature/auth/controllers/auth_store.dart';
 import '../../shared/views/widgets/profile_widgets.dart';
+import '../bindings/room_binding.dart';
 import '../controllers/admin_profile_view_model.dart';
 import 'room_management_screen.dart';
 
@@ -122,11 +123,15 @@ class AdminProfileScreen extends StatelessWidget {
                     icon: Icons.meeting_room_outlined,
                     title: 'Room Management',
                     subtitle: 'Manage the room master data & availability',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const RoomManagementScreen(),
-                      ),
-                    ),
+                    onTap: () {
+                      final viewModel = RoomBinding.managementViewModel();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              RoomManagementScreen(viewModel: viewModel),
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 28),
                   const ProfileSectionTitle('Account'),
