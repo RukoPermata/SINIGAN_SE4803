@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/network/api_transport.dart';
 import '../../core/helper/date_time_utils.dart';
+import '../../feature/rooms/controllers/room_catalog_controller.dart';
 import '../../feature/rooms/data/models/availability.dart';
 import '../../feature/rooms/data/models/room.dart';
 import '../services/availability_service.dart';
@@ -20,11 +25,13 @@ class RoomChange {
   final Room? changed;
 }
 
-/// Single owner of the room cache and every room write.
+/// Single owner of the room cache, its catalog read state and every room write.
 ///
 /// Dependent owners (e.g. schedule filters) subscribe with [watch] to reconcile
-/// when a room is deleted or changed.
-class RoomRepository extends GetxController {
+/// when a room is deleted or changed. The cache persists to `sg_rooms` and a
+/// disk cache alone is never confirmed: only a server read sets
+/// [roomsConfirmed].
+class RoomRepository extends GetxController implements RoomCatalogRepository {
   RoomRepository({RoomApi? api}) : _apiOverride = api;
 
   final RoomApi? _apiOverride;
@@ -40,22 +47,38 @@ class RoomRepository extends GetxController {
     return repository;
   }
 
+  static const String _kRooms = 'sg_rooms';
+
   final List<Room> _rooms = [];
   final List<void Function(RoomChange)> _watchers = [];
   final Set<String> _deletedIds = {};
   final Map<String, Room> _touched = {};
 
-  /// Called after every confirmed mutation so the store can persist the cache.
-  VoidCallback? onRoomsChanged;
-
   /// Bumped on every confirmed mutation so stale server lists can be merged.
   int revision = 0;
+
+  bool _confirmed = false;
+  bool _failed = false;
+  bool _syncing = false;
+
+  /// True once a server read confirmed the room list.
+  @override
+  bool get roomsConfirmed => _confirmed;
+
+  /// True when the last room read failed.
+  @override
+  bool get roomsFailed => _failed;
+
+  /// True while a room read is in flight.
+  @override
+  bool get isSyncing => _syncing;
 
   RoomApi get _api => _apiOverride ?? Get.find<RoomApi>();
 
   /// True on the network adapter; fakes run fully offline.
   bool get _remote => _api is RemoteApi;
 
+  @override
   List<Room> get rooms => List.unmodifiable(_rooms);
 
   int get activeCount => _rooms.where((r) => r.isActive).length;
@@ -73,13 +96,24 @@ class RoomRepository extends GetxController {
 
   void unwatch(void Function(RoomChange) watcher) => _watchers.remove(watcher);
 
+  /// Adapts a plain listener to the catalog's change feed.
+  @override
+  VoidCallback listen(VoidCallback listener) {
+    addListener(listener);
+    return () => removeListener(listener);
+  }
+
   /// Replaces the cache from local disk or a test seed (no event published).
+  ///
+  /// The rows are unconfirmed: only [refreshRooms] confirms them.
   void setAll(List<Room> rooms) {
     _rooms
       ..clear()
       ..addAll(rooms);
     _deletedIds.clear();
     _touched.clear();
+    _confirmed = false;
+    _failed = false;
     update();
   }
 
@@ -88,8 +122,101 @@ class RoomRepository extends GetxController {
     _rooms.clear();
     _deletedIds.clear();
     _touched.clear();
+    _confirmed = false;
+    _failed = false;
+    _syncing = false;
     update();
   }
+
+  /// Clears memory without touching SharedPreferences (tests).
+  void clearForTest() => reset();
+
+  // ==========================================
+  // PERSISTENCE
+  // ==========================================
+
+  static List<T>? _decodeList<T>(
+    String? raw,
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded.map((e) => fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Loads the local cache written by [persist].
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      setAll(_decodeList(prefs.getString(_kRooms), Room.fromJson) ?? []);
+    } catch (_) {
+      setAll([]);
+    }
+  }
+
+  /// Drops cached rows and the persisted key (session end).
+  Future<void> clear() async {
+    reset();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kRooms);
+    } catch (_) {}
+  }
+
+  /// Writes the collection, guarded by the session generation.
+  Future<void> persist({int? session}) async {
+    final origin = session ?? SessionRepository.generation;
+    final payload = jsonEncode(_rooms.map((r) => r.toJson()).toList());
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!SessionRepository.isCurrent(origin)) return;
+      await p.setString(_kRooms, payload);
+    } catch (_) {
+      // Local storage unavailable - skip.
+    }
+  }
+
+  void _save() {
+    unawaited(persist(session: SessionRepository.generation));
+  }
+
+  // ==========================================
+  // READS
+  // ==========================================
+
+  /// Reloads the room catalog; a failed read keeps the cache and marks it.
+  Future<bool> refreshRooms() async {
+    if (!SessionRepository.instance.isAuthenticatedWithServer) return false;
+    final session = SessionRepository.generation;
+    final since = revision;
+    _syncing = true;
+    update();
+    try {
+      final list = await _api.getRooms();
+      if (!SessionRepository.isCurrent(session)) return false;
+      replaceFromServer(list, since: since);
+      _confirmed = true;
+      _failed = false;
+      await persist(session: session);
+      return true;
+    } catch (_) {
+      if (SessionRepository.isCurrent(session)) _failed = true;
+      return false;
+    } finally {
+      if (SessionRepository.isCurrent(session)) {
+        _syncing = false;
+        update();
+      }
+    }
+  }
+
+  /// Rechecks the catalog; keeps the confirmed rows while the read runs.
+  @override
+  Future<void> retry() => refreshRooms();
 
   /// Replaces the cache with a server list captured at [since].
   ///
@@ -122,7 +249,7 @@ class RoomRepository extends GetxController {
   void _publish(RoomChange change) {
     revision++;
     update();
-    onRoomsChanged?.call();
+    _save();
     for (final watcher in List.of(_watchers)) {
       watcher(change);
     }

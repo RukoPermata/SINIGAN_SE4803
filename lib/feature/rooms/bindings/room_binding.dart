@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../data/mock_data_store.dart';
+import '../../../data/repositories/room_repository.dart';
 import '../../../data/repositories/schedule_repository.dart';
 import '../data/models/availability.dart';
 import '../data/models/room.dart';
-import '../../../data/repositories/room_repository.dart';
 import '../../schedules/data/models/regular_schedule.dart';
 import '../controllers/room_calendar_controller.dart';
 import '../controllers/room_catalog_controller.dart';
@@ -12,14 +11,14 @@ import '../controllers/room_detail_view_model.dart';
 import '../controllers/room_management_view_model.dart';
 
 /// Registers the shared room repository in the GetX container so every screen
-/// and the store resolve the same cache instance.
+/// resolves the same cache instance.
 class RoomBinding {
   const RoomBinding._();
 
   static RoomRepository register() => RoomRepository.instance;
 
   static RoomCatalogController catalogController() =>
-      RoomCatalogController(MockDataStore.instance);
+      RoomCatalogController(register());
 
   static RoomManagementViewModel managementViewModel() =>
       RoomManagementViewModel(_ManagementRepository(register()));
@@ -89,13 +88,13 @@ class _DetailRepository implements RoomDetailRepository {
       _schedules.getSchedulesByRoomId(roomId);
 
   @override
-  bool get roomsConfirmed => MockDataStore.instance.roomsConfirmed;
+  bool get roomsConfirmed => _rooms.roomsConfirmed;
 
   @override
-  bool get roomsFailed => MockDataStore.instance.roomsFailed;
+  bool get roomsFailed => _rooms.roomsFailed;
 
   @override
-  bool get isSyncing => MockDataStore.instance.isSyncing;
+  bool get isSyncing => _rooms.isSyncing;
 
   @override
   VoidCallback listen(VoidCallback listener) {
@@ -104,7 +103,7 @@ class _DetailRepository implements RoomDetailRepository {
   }
 
   @override
-  Future<void> retry() => MockDataStore.instance.retry();
+  Future<void> retry() => _rooms.retry();
 }
 
 class _ManagementRepository implements RoomManagementRepository {
@@ -128,8 +127,8 @@ class _ManagementRepository implements RoomManagementRepository {
   Future<void> setRoomActive(String id, bool active) =>
       _rooms.toggleRoomStatus(id, isActive: active);
 
-  // The store delegates room deletion to the repository and cascades confirmed
-  // removals to the classes and room-specific closures it owns.
+  // Deleting a room cascades to the classes and room-specific closures the
+  // schedule owner holds, because it subscribes to the room change feed.
   @override
-  Future<void> deleteRoom(String id) => MockDataStore.instance.deleteRoom(id);
+  Future<void> deleteRoom(String id) => _rooms.deleteRoom(id);
 }

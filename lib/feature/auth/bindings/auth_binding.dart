@@ -1,14 +1,14 @@
 import '../../profile/data/models/user_profile.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../controllers/auth_session.dart';
-import '../controllers/auth_store.dart';
 import '../controllers/login_view_model.dart';
 import '../controllers/register_view_model.dart';
 
-/// Production adapter: the existing [AuthStore] owns the session for now.
-class _StoreAuthSession implements AuthSession {
+/// Production adapter: [SessionRepository] owns the session.
+class _RepositoryAuthSession implements AuthSession {
   @override
   Future<UserProfile> login(String identity, String password) =>
-      AuthStore.instance.login(identity, password);
+      SessionRepository.instance.login(identity, password);
 
   @override
   Future<UserProfile> register({
@@ -17,7 +17,7 @@ class _StoreAuthSession implements AuthSession {
     required String email,
     required String password,
     required String role,
-  }) => AuthStore.instance.register(
+  }) => SessionRepository.instance.register(
     name: name,
     identityNumber: identityNumber,
     email: email,
@@ -32,8 +32,8 @@ class AuthBinding {
   const AuthBinding._();
 
   static LoginViewModel loginController({AuthSession? session}) =>
-      LoginViewModel(session ?? _StoreAuthSession());
+      LoginViewModel(session ?? _RepositoryAuthSession());
 
   static RegisterViewModel registerController({AuthSession? session}) =>
-      RegisterViewModel(session ?? _StoreAuthSession());
+      RegisterViewModel(session ?? _RepositoryAuthSession());
 }

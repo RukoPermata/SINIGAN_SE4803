@@ -7,6 +7,8 @@ import '../../config/network/api_client.dart';
 import '../../feature/auth/data/auth_service.dart';
 import '../../feature/profile/data/models/user_profile.dart';
 import '../services/credential_store.dart';
+import 'account_scope.dart';
+import 'sync_coordinator.dart';
 
 export '../../config/network/api_client.dart' show SessionSuperseded;
 
@@ -25,7 +27,19 @@ enum SessionStatus {
 /// Login, registration and profile views delegate here; the transport only
 /// reads the current access token through [ApiClient].
 class SessionRepository extends GetxController {
-  SessionRepository._();
+  SessionRepository._() {
+    // A rotated pair is persisted before any replay so a crash cannot keep the
+    // old credential; the transport only publishes the rotation.
+    ApiClient.instance.onTokensRefreshed = (access, refresh) async {
+      final session = ApiClient.instance.sessionGeneration;
+      if (!SessionRepository.isCurrent(session)) return;
+      await applyRefreshedTokens(access, refresh, session);
+    };
+    // One authenticated event drives startup, login and registration sync.
+    onAuthenticated = ({required bool restored}) {
+      unawaited(SyncCoordinator.instance.syncFromServer());
+    };
+  }
 
   static SessionRepository? _instance;
 
@@ -50,9 +64,6 @@ class SessionRepository extends GetxController {
   bool isLoading = false;
   SessionStatus status = SessionStatus.unknown;
 
-  /// Notifies listeners (AuthStore) when any session field changes.
-  VoidCallback? onChanged;
-
   /// Fired once whenever a session becomes authenticated (restore, login or
   /// registration). Startup, login and registration sync all flow from this
   /// single event; [restored] tells listeners whether the session came from
@@ -70,8 +81,8 @@ class SessionRepository extends GetxController {
   String get displayIdentity => currentUser?.identityNumber ?? '';
   String get displayEmail => currentUser?.email ?? '';
 
+  /// Tells every GetBuilder listening to the session owner to rebuild.
   void _notify() {
-    onChanged?.call();
     if (Get.isRegistered<SessionRepository>()) update();
   }
 
@@ -143,6 +154,7 @@ class SessionRepository extends GetxController {
     status = SessionStatus.unauthenticated;
     _notify();
     SessionRepository.invalidateScopes();
+    await AccountScope.clear();
     if (hadServerSession) {
       unawaited(
         _api

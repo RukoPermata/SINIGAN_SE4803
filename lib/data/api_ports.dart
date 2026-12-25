@@ -9,9 +9,8 @@ import 'services/notification_service.dart';
 import 'services/room_service.dart';
 import 'services/schedule_service.dart';
 
-/// Composite data port for offline fakes and the store wiring: one object
-/// implements every resource port, while production registers each adapter
-/// separately.
+/// Composite data port for offline fakes: one object implements every resource
+/// port, while production registers each adapter separately.
 abstract class DataApi
     implements
         RoomApi,
@@ -23,7 +22,7 @@ abstract class DataApi
         DashboardApi {}
 
 /// Registers the production adapters once. Tests bind fakes with
-/// [MockDataStore.bindDataApi], so production and tests share one wiring path.
+/// [registerDataApi], so production and tests share one wiring path.
 void registerProductionServices({bool force = false}) {
   _put<AuthApi>(const ApiClientAuthApi(), force);
   _put<RoomApi>(const ApiClientRoomApi(), force);
@@ -50,3 +49,6 @@ void registerDataApi(DataApi api) {
   _put<NotificationApi>(api, true);
   _put<DashboardApi>(api, true);
 }
+
+/// Replaces the registered auth adapter; tests bind their fake here.
+void bindAuthApi(AuthApi api) => _put<AuthApi>(api, true);

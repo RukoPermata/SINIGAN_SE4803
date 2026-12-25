@@ -1,10 +1,13 @@
 import '../../config/routes/app_routes.dart';
-import '../../feature/auth/controllers/auth_store.dart';
-import '../../feature/auth/data/auth_service.dart';
 import '../../data/api_ports.dart';
-import '../../data/mock_data_store.dart';
+import '../../data/repositories/booking_repository.dart';
+import '../../data/repositories/room_repository.dart';
+import '../../data/repositories/schedule_repository.dart';
+import '../../data/repositories/session_repository.dart';
+import '../../data/repositories/sync_coordinator.dart';
+import '../../feature/auth/data/auth_service.dart';
 
-/// Single entry point that wires the stores for an app instance.
+/// Single entry point that wires the repositories for an app instance.
 ///
 /// Production registers the ApiClient adapters via
 /// [registerProductionServices]; widget tests pass fakes so routing and
@@ -24,28 +27,31 @@ class AppBootstrap {
   /// When true, the injected APIs replace any already registered ones.
   final bool preferInjected;
 
-  /// Registers the injected APIs, loads cached session/data and lets the
-  /// session event trigger a background sync when already authenticated.
-  /// Never throws.
+  /// Registers the injected APIs, loads the cached catalogs and restores the
+  /// session. The session event then triggers one background sync when it is
+  /// already authenticated. Never throws.
   Future<void> run() async {
     registerProductionServices(force: preferInjected);
-    if (authApi != null) AuthStore.bindAuthApi(authApi!);
-    if (dataApi != null) MockDataStore.bindDataApi(dataApi!);
+    if (authApi != null) bindAuthApi(authApi!);
+    if (dataApi != null) registerDataApi(dataApi!);
 
-    // Touch the stores so their internal wiring (token callbacks) runs once.
-    final auth = AuthStore.instance;
-    final data = MockDataStore.instance;
+    // Touch the owners so their internal wiring (token and session callbacks)
+    // runs once.
+    final session = SessionRepository.instance;
+    SyncCoordinator.instance;
     if (loadSession) {
-      // Local cache loads before the session event can start a server sync.
-      await data.load();
-      await auth.loadSession();
+      // Local caches load before the session event can start a server sync.
+      await RoomRepository.instance.load();
+      await ScheduleRepository.instance.load();
+      await BookingRepository.instance.load();
+      await session.restore();
     }
   }
 }
 
 /// The one bootstrap entry for production and direct app mounts: wires the
-/// stores, restores the session and resolves the initial route before the
-/// first frame, so routing never reads a store that is still loading.
+/// repositories, restores the session and resolves the initial route before
+/// the first frame, so routing never reads an owner that is still loading.
 Future<String> bootstrapApp({
   AuthApi? authApi,
   DataApi? dataApi,
@@ -65,7 +71,7 @@ Future<String> bootstrapApp({
 
 /// Route for the first screen, based on the session restored by bootstrap.
 String resolveInitialRoute() {
-  final auth = AuthStore.instance;
-  if (!auth.isLoggedIn) return AppRoutes.login;
-  return auth.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome;
+  final session = SessionRepository.instance;
+  if (!session.isLoggedIn) return AppRoutes.login;
+  return session.isAdmin ? AppRoutes.adminDashboard : AppRoutes.studentHome;
 }

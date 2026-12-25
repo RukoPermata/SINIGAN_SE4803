@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
-import '../../../data/mock_data_store.dart';
-import '../../auth/controllers/auth_store.dart';
+import '../../../data/repositories/room_repository.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../../rooms/controllers/room_catalog_controller.dart';
 import '../../rooms/data/models/room.dart';
 
@@ -14,7 +14,7 @@ class StudentHomeTabController extends GetxController {
   StudentHomeTabController({
     RoomCatalogRepository? store,
     String Function()? readName,
-  }) : _store = store ?? MockDataStore.instance,
+  }) : _store = store ?? RoomRepository.instance,
        _readName = readName ?? _sessionDisplayName;
 
   final RoomCatalogRepository _store;
@@ -85,7 +85,7 @@ class StudentHomeTabController extends GetxController {
     super.onInit();
     _unsubscribe = _store.listen(_onCatalogChanged);
     _unsubscribeAuth = _readName == _sessionDisplayName
-        ? AuthStore.instance.addListener(update)
+        ? SessionRepository.instance.addListener(update)
         : null;
   }
 
@@ -96,7 +96,7 @@ class StudentHomeTabController extends GetxController {
     super.onClose();
   }
 
-  static String _sessionDisplayName() => AuthStore.instance.displayName;
+  static String _sessionDisplayName() => SessionRepository.instance.displayName;
 
   void _onCatalogChanged() {
     // A floor removed by an admin edit must not keep the home filtered to an

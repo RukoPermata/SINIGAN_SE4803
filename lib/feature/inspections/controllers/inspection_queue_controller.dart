@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../../core/helper/date_time_utils.dart';
-import '../../auth/controllers/auth_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../../bookings/data/models/booking.dart';
 import '../../rooms/data/models/room.dart';
 import 'inspection_presentation.dart';
@@ -177,7 +177,7 @@ class InspectionQueueController extends GetxController {
     await repository.refreshBookings();
   }
 
-  static bool _sessionIsAdmin() => AuthStore.instance.isAdmin;
+  static bool _sessionIsAdmin() => SessionRepository.instance.isAdmin;
 
   VoidCallback? _unsubscribe;
 

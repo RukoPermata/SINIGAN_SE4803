@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../../core/helper/date_time_utils.dart';
-import '../../auth/controllers/auth_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../data/models/booking.dart';
 
 /// The confirmed booking cache the admin queue reads.
@@ -204,7 +204,7 @@ class BookingQueueController extends GetxController {
     update();
   }
 
-  static bool _sessionIsAdmin() => AuthStore.instance.isAdmin;
+  static bool _sessionIsAdmin() => SessionRepository.instance.isAdmin;
 
   VoidCallback? _unsubscribe;
   VoidCallback? _unsubscribeAuth;
@@ -213,7 +213,7 @@ class BookingQueueController extends GetxController {
   void onInit() {
     super.onInit();
     _unsubscribe = repository.listen(update);
-    _unsubscribeAuth = AuthStore.instance.addListener(update);
+    _unsubscribeAuth = SessionRepository.instance.addListener(update);
   }
 
   @override

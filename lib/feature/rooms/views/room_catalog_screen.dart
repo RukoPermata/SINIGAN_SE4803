@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
-import '../../../data/mock_data_store.dart';
 import '../data/models/room.dart';
 import '../controllers/room_catalog_controller.dart';
+import '../bindings/room_binding.dart';
 import 'widgets/room_card.dart';
 import 'room_detail_screen.dart';
 
@@ -31,8 +31,7 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
   void initState() {
     super.initState();
     _ownsController = widget.viewModel == null;
-    _controller =
-        widget.viewModel ?? RoomCatalogController(MockDataStore.instance);
+    _controller = widget.viewModel ?? RoomBinding.catalogController();
   }
 
   @override

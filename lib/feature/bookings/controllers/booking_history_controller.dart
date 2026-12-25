@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import '../../../config/network/api_transport.dart';
 import '../../../data/repositories/booking_repository.dart';
 import '../../../data/services/submission_store.dart';
-import '../../auth/controllers/auth_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../data/models/booking.dart';
 
 /// The confirmed booking cache and reads the student history needs.
@@ -92,7 +92,7 @@ class BookingHistoryController extends GetxController {
   String get filter => _filter;
 
   static String _sessionIdentity() =>
-      AuthStore.instance.currentUser?.identityNumber ?? '';
+      SessionRepository.instance.currentUser?.identityNumber ?? '';
 
   /// The signed-in identity (NIM) whose history is shown.
   String get identity => _readIdentity();
@@ -229,7 +229,7 @@ class BookingHistoryController extends GetxController {
     super.onInit();
     _unsubscribe = _repository.listen(update);
     if (_readIdentity == _sessionIdentity) {
-      _unsubscribeAuth = AuthStore.instance.addListener(update);
+      _unsubscribeAuth = SessionRepository.instance.addListener(update);
     }
     // Read-only: adopt a stored attempt written before an app restart, so the
     // recovery action is offered without opening the form. Nothing is sent.

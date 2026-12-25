@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
-import '../../../feature/auth/controllers/auth_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../../shared/views/widgets/profile_widgets.dart';
 import '../../rooms/bindings/room_binding.dart';
 import '../controllers/admin_profile_view_model.dart';
@@ -20,8 +20,8 @@ class AdminProfileScreen extends StatelessWidget {
   AdminProfileViewModel _resolve() =>
       viewModel ??
       AdminProfileViewModel(
-        readProfile: () => AuthStore.instance.currentUser,
-        logout: AuthStore.instance.logout,
+        readProfile: () => SessionRepository.instance.currentUser,
+        logout: SessionRepository.instance.logout,
       );
 
   Future<void> _logout(BuildContext context) async {
@@ -47,8 +47,8 @@ class AdminProfileScreen extends StatelessWidget {
       final vm =
           viewModel ??
           AdminProfileViewModel(
-            readProfile: () => AuthStore.instance.currentUser,
-            logout: AuthStore.instance.logout,
+            readProfile: () => SessionRepository.instance.currentUser,
+            logout: SessionRepository.instance.logout,
           );
       await vm.logout();
       Get.offAllNamed(AppRoutes.login);

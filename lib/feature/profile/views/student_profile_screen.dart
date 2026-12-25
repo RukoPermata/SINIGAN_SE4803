@@ -5,7 +5,7 @@ import 'package:get/get.dart';
 
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
-import '../../../feature/auth/controllers/auth_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../../shared/views/widgets/profile_widgets.dart';
 import '../controllers/student_profile_view_model.dart';
 
@@ -45,15 +45,15 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     );
 
     if (shouldLogout == true) {
-      await AuthStore.instance.logout();
+      await SessionRepository.instance.logout();
       Get.offAllNamed(AppRoutes.login);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<AuthStore>(
-      init: AuthStore.instance,
+    return GetBuilder<SessionRepository>(
+      init: SessionRepository.instance,
       builder: (auth) => GetBuilder<StudentProfileViewModel>(
         init: widget.viewModel,
         global: false,
