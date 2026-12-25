@@ -1,0 +1,54 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../data/repositories/room_repository.dart';
+import '../../rooms/data/models/availability.dart';
+import '../controllers/booking_form_view_model.dart';
+
+/// Wires booking route ViewModels to the shared repositories.
+class BookingBinding {
+  const BookingBinding._();
+
+  static RoomRepository register() => RoomRepository.instance;
+
+  /// Route-local form model that validates the edited slot against the same
+  /// authenticated occupancy projection the calendar uses.
+  static BookingFormViewModel formViewModel({
+    required String roomId,
+    required DateTime date,
+    required String startTime,
+    required String endTime,
+  }) => BookingFormViewModel(
+    roomId: roomId,
+    repository: _OccupancyAdapter(),
+    date: date,
+    startTime: startTime,
+    endTime: endTime,
+  );
+}
+
+/// Relays occupancy reads to [RoomRepository], which owns the cache.
+class _OccupancyAdapter implements BookingOccupancyRepository {
+  final RoomRepository _rooms = BookingBinding.register();
+
+  @override
+  RoomAvailability? occupancyFor(String roomId, String date) =>
+      _rooms.occupancyFor(roomId, date);
+
+  @override
+  bool occupancyFailedFor(String roomId, String date) =>
+      _rooms.occupancyFailedFor(roomId, date);
+
+  @override
+  bool occupancyLoading(String roomId, String date) =>
+      _rooms.occupancyLoading(roomId, date);
+
+  @override
+  Future<RoomAvailability?> refreshOccupancy(String roomId, String date) =>
+      _rooms.refreshOccupancy(roomId, date);
+
+  @override
+  VoidCallback listen(VoidCallback listener) {
+    _rooms.addListener(listener);
+    return () => _rooms.removeListener(listener);
+  }
+}

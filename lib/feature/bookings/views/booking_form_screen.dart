@@ -6,6 +6,8 @@ import '../../../core/helper/date_time_utils.dart';
 import '../../../data/mock_data_store.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../../rooms/data/models/room.dart';
+import '../bindings/booking_binding.dart';
+import '../controllers/booking_form_view_model.dart';
 import 'booking_history_screen.dart';
 
 /// Formulir pengajuan peminjaman ruangan (FR-06).
@@ -18,12 +20,16 @@ class BookingFormScreen extends StatefulWidget {
     this.initialDate,
     this.initialStart,
     this.initialEnd,
+    this.viewModel,
   });
 
   final Room room;
   final DateTime? initialDate;
   final String? initialStart;
   final String? initialEnd;
+
+  /// Injected route-local model; defaults to the production binding.
+  final BookingFormViewModel? viewModel;
 
   @override
   State<BookingFormScreen> createState() => _BookingFormScreenState();
@@ -33,41 +39,53 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _purposeController = TextEditingController();
 
-  late DateTime _date;
-  late String _startTime;
-  late String _endTime;
+  late final BookingFormViewModel _controller;
+  late final bool _ownsController;
   bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    final today = DateTime.now();
-    _date = widget.initialDate ?? DateTime(today.year, today.month, today.day);
-    _startTime = widget.initialStart ?? '09:00';
-    _endTime = widget.initialEnd ?? '10:00';
+    _ownsController = widget.viewModel == null;
+    final today = CampusTime.wibNow();
+    _controller =
+        widget.viewModel ??
+        BookingBinding.formViewModel(
+          roomId: widget.room.id,
+          date:
+              widget.initialDate ??
+              DateTime(today.year, today.month, today.day),
+          startTime: widget.initialStart ?? '09:00',
+          endTime: widget.initialEnd ?? '10:00',
+        );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _controller.ensureLoaded();
+    });
   }
 
   @override
   void dispose() {
     _purposeController.dispose();
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
     super.dispose();
   }
 
-  int _toMinutes(String hhmm) => MockDataStore.toMinutes(hhmm);
-
   Future<void> _pickDate() async {
-    final today = DateTime.now();
+    final today = CampusTime.wibNow();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: _controller.date,
       firstDate: DateTime(today.year, today.month, today.day),
       lastDate: today.add(const Duration(days: 60)),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked != null) _controller.setDate(picked);
   }
 
   Future<void> _pickTime({required bool isStart}) async {
-    final current = isStart ? _startTime : _endTime;
+    final current = isStart ? _controller.startTime : _controller.endTime;
     final parts = current.split(':');
     final picked = await showTimePicker(
       context: context,
@@ -78,36 +96,21 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     );
     if (picked != null) {
       final value = DateTimeUtils.formatTime(picked);
-      setState(() {
-        if (isStart) {
-          _startTime = value;
-        } else {
-          _endTime = value;
-        }
-      });
+      if (isStart) {
+        _controller.setStartTime(value);
+      } else {
+        _controller.setEndTime(value);
+      }
     }
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _isSubmitting) return;
 
-    final startMin = _toMinutes(_startTime);
-    final endMin = _toMinutes(_endTime);
-
-    if (endMin <= startMin) {
-      _showError('End time must be after start time.');
-      return;
-    }
-
-    if (!MockDataStore.instance.isSlotAvailable(
-      widget.room.id,
-      _date,
-      startMin,
-      endMin,
-    )) {
+    final check = _controller.checkSlot();
+    if (check != BookingSlotCheck.ok) {
       _showError(
-        'The selected time overlaps with a class, another booking, '
-        'or a blackout period.',
+        _controller.blockingMessage ?? 'The selected slot is not free.',
       );
       return;
     }
@@ -117,9 +120,9 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     try {
       await MockDataStore.instance.submitBooking(
         room: widget.room,
-        date: _date,
-        startTime: _startTime,
-        endTime: _endTime,
+        date: _controller.date,
+        startTime: _controller.startTime,
+        endTime: _controller.endTime,
         purpose: _purposeController.text.trim(),
       );
 
@@ -158,6 +161,15 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return GetBuilder<BookingFormViewModel>(
+      key: ObjectKey(_controller),
+      init: _controller,
+      global: false,
+      builder: (controller) => _buildScaffold(controller),
+    );
+  }
+
+  Widget _buildScaffold(BookingFormViewModel controller) {
     return Scaffold(
       appBar: AppBar(title: const Text('Request Booking')),
       body: Form(
@@ -172,9 +184,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             const SizedBox(height: 8),
             _buildPickerTile(
               icon: Icons.calendar_today_outlined,
-              text: DateTimeUtils.formatDate(_date),
+              text: DateTimeUtils.formatDate(controller.date),
               onTap: _pickDate,
             ),
+            const SizedBox(height: 12),
+            _buildAvailabilityNotice(controller),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -186,7 +200,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                       const SizedBox(height: 8),
                       _buildPickerTile(
                         icon: Icons.schedule,
-                        text: _startTime,
+                        text: controller.startTime,
                         onTap: () => _pickTime(isStart: true),
                       ),
                     ],
@@ -201,7 +215,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                       const SizedBox(height: 8),
                       _buildPickerTile(
                         icon: Icons.schedule,
-                        text: _endTime,
+                        text: controller.endTime,
                         onTap: () => _pickTime(isStart: false),
                       ),
                     ],
@@ -246,6 +260,53 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Shows the confirmed availability state for the selected day.
+  ///
+  /// A draft stays editable while availability is unknown or failed; only
+  /// submission is blocked, and a retry is offered on the same screen.
+  Widget _buildAvailabilityNotice(BookingFormViewModel controller) {
+    final check = controller.checkSlot();
+    if (check == BookingSlotCheck.ok) {
+      return const SizedBox.shrink();
+    }
+    final message = controller.blockingMessage ?? '';
+    final canRetry = controller.isFailed || controller.availability == null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.event_busy_outlined,
+            size: 18,
+            color: AppColors.warning,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: AppColors.warning,
+              ),
+            ),
+          ),
+          if (canRetry)
+            TextButton(
+              onPressed: controller.reload,
+              child: const Text('Retry'),
+            ),
+        ],
       ),
     );
   }
