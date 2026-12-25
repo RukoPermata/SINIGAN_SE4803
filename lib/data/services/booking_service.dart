@@ -39,9 +39,12 @@ class BookingService implements BookingApi {
       () => transport.request<List<Booking>>(
         'get',
         '/bookings',
-        parse: (b) => (b as List<dynamic>)
-            .map((e) => Booking.fromJson(e as Map<String, dynamic>))
-            .toList(),
+        parse: (b) {
+          if (b is! List) {
+            throw const FormatException('Expected booking list');
+          }
+          return b.map(Booking.parseWire).toList();
+        },
       ),
     );
   }
@@ -67,7 +70,7 @@ class BookingService implements BookingApi {
           'endTime': endTime,
           'purpose': purpose,
         },
-        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+        parse: Booking.parseWire,
       ),
     );
   }
@@ -79,7 +82,7 @@ class BookingService implements BookingApi {
         'patch',
         '/bookings/$id/approve',
         body: {},
-        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+        parse: Booking.parseWire,
       ),
     );
   }
@@ -91,7 +94,7 @@ class BookingService implements BookingApi {
         'patch',
         '/bookings/$id/reject',
         body: {'rejectionReason': reason},
-        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+        parse: Booking.parseWire,
       ),
     );
   }
@@ -110,7 +113,7 @@ class BookingService implements BookingApi {
           'beforePhotoUrl': ?beforePhotoUrl,
           'afterPhotoUrl': ?afterPhotoUrl,
         },
-        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+        parse: Booking.parseWire,
       ),
     );
   }
@@ -129,7 +132,7 @@ class BookingService implements BookingApi {
           'inspectionStatus': inspectionStatus,
           'inspectionNotes': ?inspectionNotes,
         },
-        parse: (b) => Booking.fromJson(b as Map<String, dynamic>),
+        parse: Booking.parseWire,
       ),
     );
   }
