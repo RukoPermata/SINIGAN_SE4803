@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/mock_data_store.dart';
 import '../../../data/repositories/schedule_repository.dart';
+import '../data/models/availability.dart';
 import '../data/models/room.dart';
 import '../../../data/repositories/room_repository.dart';
 import '../../schedules/data/models/regular_schedule.dart';
+import '../controllers/room_calendar_controller.dart';
 import '../controllers/room_catalog_controller.dart';
 import '../controllers/room_detail_view_model.dart';
 import '../controllers/room_management_view_model.dart';
@@ -29,6 +31,37 @@ class RoomBinding {
         roomId: roomId,
         repository: _DetailRepository(register(), ScheduleRepository.instance),
       );
+
+  /// Route-local calendar model reading confirmed server occupancy.
+  static RoomCalendarController calendarController({required String roomId}) =>
+      RoomCalendarController(roomId: roomId, repository: _OccupancyAdapter());
+}
+
+/// Relays occupancy reads to [RoomRepository], which owns the cache.
+class _OccupancyAdapter implements RoomOccupancyRepository {
+  final RoomRepository _rooms = RoomBinding.register();
+
+  @override
+  RoomAvailability? occupancyFor(String roomId, String date) =>
+      _rooms.occupancyFor(roomId, date);
+
+  @override
+  bool occupancyFailedFor(String roomId, String date) =>
+      _rooms.occupancyFailedFor(roomId, date);
+
+  @override
+  bool occupancyLoading(String roomId, String date) =>
+      _rooms.occupancyLoading(roomId, date);
+
+  @override
+  Future<RoomAvailability?> refreshOccupancy(String roomId, String date) =>
+      _rooms.refreshOccupancy(roomId, date);
+
+  @override
+  VoidCallback listen(VoidCallback listener) {
+    _rooms.addListener(listener);
+    return () => _rooms.removeListener(listener);
+  }
 }
 
 /// Composes the detail read from the room and schedule owners.

@@ -52,6 +52,9 @@ class CampusTime {
   /// Injectable current instant. Tests replace this.
   static DateTime Function() now = DateTime.now;
 
+  /// Reads the injectable clock; use instead of `DateTime.now()` directly.
+  static DateTime currentInstant() => now();
+
   /// Restores the real device clock.
   static void resetClock() => now = DateTime.now;
 

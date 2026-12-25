@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../config/network/api_transport.dart';
+import '../../feature/rooms/data/models/availability.dart';
 import '../../feature/rooms/data/models/room.dart';
+import '../services/availability_service.dart';
 import '../services/room_service.dart';
 import 'session_repository.dart';
 
@@ -270,12 +272,136 @@ class RoomRepository extends GetxController {
     _publish(RoomChange(deletedId: roomId));
   }
 
+  // ==========================================
+  // OCCUPANCY PROJECTION (read-only, per session)
+  // ==========================================
+
+  AvailabilityApi get _availabilityApi => Get.isRegistered<AvailabilityApi>()
+      ? Get.find<AvailabilityApi>()
+      : const ApiClientAvailabilityApi();
+
+  /// Session generation the cached projections belong to; a session change
+  /// drops every entry so another account never sees a previous projection.
+  int _occupancySession = -1;
+
+  final Map<String, RoomAvailability> _occupancy = {};
+  final Map<String, int> _occupancyRequestSeq = {};
+  final Set<String> _occupancyFailed = {};
+  int _occupancySeq = 0;
+
+  /// Cache key: session, room and WIB civil day.
+  String _occupancyKey(String roomId, String date) => '$roomId|$date';
+
+  void _syncOccupancySession() {
+    final session = SessionRepository.generation;
+    if (_occupancySession == session) return;
+    _occupancySession = session;
+    _occupancy.clear();
+    _occupancyFailed.clear();
+    _occupancyRequestSeq.clear();
+  }
+
+  /// Drops every cached projection; used on session end and tests.
+  void clearOccupancy() {
+    _occupancy.clear();
+    _occupancyFailed.clear();
+    _occupancyRequestSeq.clear();
+    update();
+  }
+
+  /// Latest accepted projection for this room and civil date, if any.
+  RoomAvailability? occupancyFor(String roomId, String date) {
+    _syncOccupancySession();
+    return _occupancy[_occupancyKey(roomId, date)];
+  }
+
+  /// True when the last read for this room/date failed and no newer one
+  /// succeeded; the calendar must not enable slots while this is set.
+  bool occupancyFailedFor(String roomId, String date) {
+    _syncOccupancySession();
+    return _occupancyFailed.contains(_occupancyKey(roomId, date));
+  }
+
+  /// Whether a read is currently in flight for this room/date.
+  bool occupancyLoading(String roomId, String date) {
+    _syncOccupancySession();
+    return _occupancyInFlight.contains(_occupancyKey(roomId, date));
+  }
+
+  final Set<String> _occupancyInFlight = {};
+
+  /// Reads the authoritative occupancy for one room and civil date.
+  ///
+  /// The request is keyed by session, room and WIB day. A reply that is
+  /// superseded by a newer request for the same key, or by a session change,
+  /// is rejected instead of overwriting newer state.
+  Future<RoomAvailability?> refreshOccupancy(String roomId, String date) async {
+    _syncOccupancySession();
+    final key = _occupancyKey(roomId, date);
+    final session = SessionRepository.generation;
+    final seq = ++_occupancySeq;
+    _occupancyRequestSeq[key] = seq;
+    _occupancyInFlight.add(key);
+    update();
+    try {
+      final result = await _availabilityApi.getAvailability(
+        roomId: roomId,
+        date: date,
+      );
+      if (!SessionRepository.isCurrent(session)) return null;
+      if (_occupancyRequestSeq[key] != seq) return null;
+      _occupancy[key] = result;
+      _occupancyFailed.remove(key);
+      return result;
+    } catch (_) {
+      if (!SessionRepository.isCurrent(session)) return null;
+      if (_occupancyRequestSeq[key] != seq) return null;
+      _occupancyFailed.add(key);
+      return null;
+    } finally {
+      if (_occupancyRequestSeq[key] == seq) {
+        _occupancyInFlight.remove(key);
+        if (SessionRepository.isCurrent(session)) update();
+      }
+    }
+  }
+
+  /// Drops every projection that a confirmed room, class or closure change
+  /// could invalidate. Called by the invalidation relay.
+  void invalidateOccupancy({
+    String? roomId,
+    String? date,
+    bool allRooms = false,
+  }) {
+    _syncOccupancySession();
+    if (allRooms) {
+      _occupancy.clear();
+      _occupancyFailed.clear();
+      _occupancyRequestSeq.clear();
+      update();
+      return;
+    }
+    final doomed = _occupancy.keys.where((key) {
+      final parts = key.split('|');
+      final keyRoom = parts[0];
+      final keyDate = parts[1];
+      if (roomId != null && keyRoom != roomId) return false;
+      if (date != null && keyDate != date) return false;
+      return true;
+    }).toList();
+    for (final key in doomed) {
+      _occupancy.remove(key);
+      _occupancyFailed.remove(key);
+      _occupancyRequestSeq.remove(key);
+    }
+    if (doomed.isNotEmpty) update();
+  }
+
   static bool _isWriteRefusal(ApiException error) =>
       error.kind == ApiErrorKind.conflict ||
       error.kind == ApiErrorKind.validation ||
       error.kind == ApiErrorKind.authentication ||
       error.kind == ApiErrorKind.forbidden;
-
   static bool _sameRoomFields(Room a, Room b) =>
       a.name == b.name &&
       a.building == b.building &&

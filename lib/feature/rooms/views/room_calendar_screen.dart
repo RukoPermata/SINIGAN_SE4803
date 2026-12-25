@@ -3,37 +3,31 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
-import '../../../data/mock_data_store.dart';
-import '../data/models/room.dart';
 import '../../bookings/views/booking_form_screen.dart';
+import '../bindings/room_binding.dart';
+import '../controllers/room_calendar_controller.dart';
+import '../data/models/room.dart';
 
 /// Kalender mingguan & cek jam kosong ruangan (FR-05).
-/// Menampilkan pita tanggal mingguan dan grid slot jam harian yang membedakan
-/// jam terpakai (kuliah reguler / peminjaman / blackout) dan jam kosong.
+///
+/// Setiap slot berasal dari proyeksi occupancy server yang dikonfirmasi untuk
+/// ruangan dan hari WIB terpilih; hari yang belum terkonfirmasi, gagal, atau
+/// lampau tidak pernah menampilkan slot yang bisa dipesan.
 class RoomCalendarScreen extends StatefulWidget {
-  const RoomCalendarScreen({super.key, required this.room});
+  const RoomCalendarScreen({super.key, required this.room, this.viewModel});
 
   final Room room;
+
+  /// Injected route-local model; defaults to the production binding.
+  final RoomCalendarController? viewModel;
 
   @override
   State<RoomCalendarScreen> createState() => _RoomCalendarScreenState();
 }
 
 class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
-  static const int _openHour = 7;
-  static const int _closeHour = 21;
-
-  late final List<DateTime> _days;
-  late DateTime _selectedDay;
-
-  @override
-  void initState() {
-    super.initState();
-    final today = DateTime.now();
-    final base = DateTime(today.year, today.month, today.day);
-    _days = List.generate(7, (i) => base.add(Duration(days: i)));
-    _selectedDay = _days.first;
-  }
+  late final RoomCalendarController _controller;
+  late final bool _ownsController;
 
   static const List<String> _dayNames = [
     'Sen',
@@ -46,42 +40,85 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    final store = MockDataStore.instance;
+  void initState() {
+    super.initState();
+    _ownsController = widget.viewModel == null;
+    _controller =
+        widget.viewModel ??
+        RoomBinding.calendarController(roomId: widget.room.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _controller.ensureLoaded();
+    });
+  }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Check Free Hours')),
-      body: Column(
-        children: [
-          _buildDayStrip(),
-          _buildLegend(),
-          Expanded(child: _buildSlotGrid(store)),
-        ],
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GetBuilder<RoomCalendarController>(
+      key: ObjectKey(_controller),
+      init: _controller,
+      global: false,
+      builder: (controller) => Scaffold(
+        appBar: AppBar(
+          title: const Text('Check Free Hours'),
+          actions: [
+            IconButton(
+              onPressed: controller.reload,
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Refresh availability',
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            _buildDayStrip(controller),
+            _buildLegend(),
+            if (controller.isFailed)
+              _buildFailure(controller)
+            else if (controller.isLoading && controller.availability == null)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            Expanded(child: _buildSlotGrid(controller)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildDayStrip() {
+  Widget _buildDayStrip(RoomCalendarController controller) {
+    final days = controller.days;
+    final selected = controller.selectedDate;
     return SizedBox(
       height: 86,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        itemCount: _days.length,
+        itemCount: days.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final day = _days[index];
-          final selected = day.day == _selectedDay.day;
+          final day = days[index];
+          final civil = CampusTime.formatCivil(day);
+          final isSelected = civil == selected;
           return GestureDetector(
-            onTap: () => setState(() => _selectedDay = day),
+            onTap: () => controller.selectDate(civil),
             child: Container(
               width: 56,
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
-                color: selected ? AppColors.primary : AppColors.surface,
+                color: isSelected ? AppColors.primary : AppColors.surface,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: selected ? AppColors.primary : AppColors.border,
+                  color: isSelected ? AppColors.primary : AppColors.border,
                 ),
               ),
               child: Column(
@@ -92,7 +129,7 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: selected
+                      color: isSelected
                           ? Colors.white70
                           : AppColors.textSecondary,
                     ),
@@ -103,7 +140,7 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: selected ? Colors.white : AppColors.textPrimary,
+                      color: isSelected ? Colors.white : AppColors.textPrimary,
                     ),
                   ),
                 ],
@@ -123,6 +160,8 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
           _legendDot(AppColors.success, 'Free / bookable'),
           const SizedBox(width: 16),
           _legendDot(AppColors.textSecondary, 'Booked'),
+          const SizedBox(width: 16),
+          _legendDot(AppColors.error, 'Closed'),
         ],
       ),
     );
@@ -146,36 +185,45 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
     );
   }
 
-  Widget _buildSlotGrid(MockDataStore store) {
+  Widget _buildFailure(RoomCalendarController controller) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Availability could not be loaded. Booking is disabled.',
+              style: TextStyle(fontSize: 12, color: AppColors.error),
+            ),
+          ),
+          TextButton(onPressed: controller.reload, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlotGrid(RoomCalendarController controller) {
     final slots = <Widget>[];
-    for (int hour = _openHour; hour < _closeHour; hour++) {
-      final startMin = hour * 60;
-      final endMin = (hour + 1) * 60;
+    for (
+      var hour = RoomCalendarController.openHour;
+      hour < RoomCalendarController.closeHour;
+      hour++
+    ) {
       final startLabel = '${hour.toString().padLeft(2, '0')}:00';
       final endLabel = '${(hour + 1).toString().padLeft(2, '0')}:00';
-
-      final slotStart = DateTime(
-        _selectedDay.year,
-        _selectedDay.month,
-        _selectedDay.day,
-        hour,
-      );
-      final isPast = slotStart.isBefore(DateTime.now());
-      final available =
-          !isPast &&
-          store.isSlotAvailable(widget.room.id, _selectedDay, startMin, endMin);
+      final state = controller.slotState(startLabel, endLabel);
+      final bookable = state == SlotState.free;
 
       slots.add(
         _buildSlotRow(
           startLabel: startLabel,
           endLabel: endLabel,
-          available: available,
-          isPast: isPast,
-          onTap: available
+          state: state,
+          onTap: bookable
               ? () => Get.to(
                   () => BookingFormScreen(
                     room: widget.room,
-                    initialDate: _selectedDay,
+                    initialDate: controller.selectedDay,
                     initialStart: startLabel,
                     initialEnd: endLabel,
                   ),
@@ -185,11 +233,12 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
       );
     }
 
+    final selectedDay = controller.selectedDay;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       children: [
         Text(
-          '${DateTimeUtils.formatDate(_selectedDay)} • ${widget.room.name}',
+          '${DateTimeUtils.formatDate(selectedDay)} • ${widget.room.name}',
           style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
@@ -205,22 +254,29 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
   Widget _buildSlotRow({
     required String startLabel,
     required String endLabel,
-    required bool available,
-    required bool isPast,
+    required SlotState state,
     required VoidCallback? onTap,
   }) {
     final Color color;
     final String statusLabel;
-    if (available) {
-      color = AppColors.success;
-      statusLabel = 'Free';
-    } else if (isPast) {
-      color = AppColors.textSecondary;
-      statusLabel = 'Past';
-    } else {
-      color = AppColors.error;
-      statusLabel = 'Booked';
+    switch (state) {
+      case SlotState.free:
+        color = AppColors.success;
+        statusLabel = 'Free';
+      case SlotState.booked:
+        color = AppColors.textSecondary;
+        statusLabel = 'Booked';
+      case SlotState.closed:
+        color = AppColors.error;
+        statusLabel = 'Closed';
+      case SlotState.past:
+        color = AppColors.textSecondary;
+        statusLabel = 'Past';
+      case SlotState.unknown:
+        color = AppColors.textSecondary;
+        statusLabel = 'Unconfirmed';
     }
+    final available = state == SlotState.free;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
