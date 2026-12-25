@@ -1,29 +1,47 @@
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../../data/mock_data_store.dart';
+import '../../auth/controllers/auth_store.dart';
+import '../../rooms/controllers/room_catalog_controller.dart';
 import '../../rooms/data/models/room.dart';
 
 /// ViewModel for the student Home tab.
 ///
-/// Owns floor filtering and room selection state; the widget only renders what
-/// [rooms] and [selectedFloor] say. Reads through [MockDataStore] until the
-/// store is injected in a later task.
+/// Derives the greeting from the confirmed session identity and the floor
+/// chips from the shared catalog, so no name or floor list is hardcoded here.
 class StudentHomeTabController extends GetxController {
-  StudentHomeTabController({MockDataStore? store})
-    : _store = store ?? MockDataStore.instance;
+  StudentHomeTabController({
+    RoomCatalogRepository? store,
+    String Function()? readName,
+  }) : _store = store ?? MockDataStore.instance,
+       _readName = readName ?? _sessionDisplayName;
 
-  final MockDataStore _store;
+  final RoomCatalogRepository _store;
+  final String Function() _readName;
 
-  static const List<int?> _floorOptions = [null, 1, 2, 3, 7, 11];
   static const String _allFloorsLabel = 'All Floors';
 
   int? _selectedFloor;
   int? get selectedFloor => _selectedFloor;
 
-  /// Floor chips: "All Floors" plus every offered floor.
+  /// Confirmed display name from the session; empty until known.
+  String get displayName => _readName().trim();
+
+  /// Greeting for the signed-in student; no fixed placeholder name.
+  String get greeting => displayName.isEmpty ? 'Halo!' : 'Halo, $displayName!';
+
+  /// Floors that appear in the catalog, ascending.
+  List<int> get floors {
+    final values = _store.rooms.map((room) => room.floor).toSet().toList()
+      ..sort();
+    return values;
+  }
+
+  /// Floor chips: "All Floors" plus every floor offered by the catalog.
   List<String> get floorLabels => [
     _allFloorsLabel,
-    ..._floorOptions.whereType<int>().map((floor) => 'Floor $floor'),
+    ...floors.map((floor) => 'Floor $floor'),
   ];
 
   String get selectedFloorLabel =>
@@ -49,13 +67,43 @@ class StudentHomeTabController extends GetxController {
     final match = RegExp(r'^Floor (\d+)$').firstMatch(label);
     if (match == null) return;
     final floor = int.tryParse(match.group(1)!);
-    if (floor == null || !_floorOptions.contains(floor)) return;
+    if (floor == null || !floors.contains(floor)) return;
     _setFloor(floor);
   }
 
   void _setFloor(int? floor) {
     if (_selectedFloor == floor) return;
     _selectedFloor = floor;
+    update();
+  }
+
+  VoidCallback? _unsubscribe;
+  VoidCallback? _unsubscribeAuth;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _unsubscribe = _store.listen(_onCatalogChanged);
+    _unsubscribeAuth = _readName == _sessionDisplayName
+        ? AuthStore.instance.addListener(update)
+        : null;
+  }
+
+  @override
+  void onClose() {
+    _unsubscribe?.call();
+    _unsubscribeAuth?.call();
+    super.onClose();
+  }
+
+  static String _sessionDisplayName() => AuthStore.instance.displayName;
+
+  void _onCatalogChanged() {
+    // A floor removed by an admin edit must not keep the home filtered to an
+    // empty list; fall back to all floors.
+    if (_selectedFloor != null && !floors.contains(_selectedFloor)) {
+      _selectedFloor = null;
+    }
     update();
   }
 }

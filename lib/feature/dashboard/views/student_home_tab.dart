@@ -58,7 +58,7 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
               delegate: SliverChildListDelegate([
                 _buildHeader(),
                 const SizedBox(height: 28),
-                _buildGreeting(),
+                _buildGreeting(controller),
                 const SizedBox(height: 22),
                 _buildReservationBanner(),
                 const SizedBox(height: 28),
@@ -144,11 +144,11 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
     );
   }
 
-  Widget _buildGreeting() {
+  Widget _buildGreeting(StudentHomeTabController controller) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Halo, Mahasiswa!', style: AppTextStyles.pageTitle),
+        Text(controller.greeting, style: AppTextStyles.pageTitle),
         const SizedBox(height: 6),
         Text(
           'Temukan ruangan yang pas untuk kegiatanmu hari ini.',
