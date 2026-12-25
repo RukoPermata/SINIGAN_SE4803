@@ -6,8 +6,16 @@ import '../../../../config/theme/app_colors.dart';
 import '../../../../core/helper/date_time_utils.dart';
 import '../../../../core/resource/widgets/status_badge.dart';
 import '../../../bookings/data/models/booking.dart';
+import '../../controllers/inspection_presentation.dart';
 
-/// Helper evaluasi hasil prediksi Computer Vision (Normal vs Non_Normal / Standard).
+export '../../controllers/inspection_presentation.dart'
+    show AnalysisSource, InspectionPresentation;
+
+/// Legacy CV helper kept only for the detail screen until task 32 replaces it.
+///
+/// It fabricates a model name and a confidence percentage from an unattributed
+/// score, so it must not be used by any new code.
+@Deprecated('Replaced by InspectionPresentation (task 31/32)')
 class CvLayoutEvaluator {
   CvLayoutEvaluator._();
 
@@ -105,26 +113,25 @@ class CvLayoutEvaluator {
 }
 
 /// Kartu ringkasan antrean pemeriksaan kondisi ruangan.
+///
+/// Renders only what [InspectionPresentation] states: the persisted inspection
+/// status, the real room target and a truthful analysis line. No score, model
+/// name, layout-match claim or verified badge is derived from a stored
+/// prediction.
 class ConditionInspectionCard extends StatelessWidget {
   const ConditionInspectionCard({
     super.key,
-    required this.booking,
-    required this.targetLayout,
+    required this.presentation,
     required this.onTap,
   });
 
-  final Booking booking;
-  final String targetLayout;
+  final InspectionPresentation presentation;
   final VoidCallback onTap;
+
+  Booking get booking => presentation.booking;
 
   @override
   Widget build(BuildContext context) {
-    final evaluation = CvLayoutEvaluator.evaluate(
-      predictedLayout: booking.predictedLayout,
-      cvConfidence: booking.cvConfidence,
-      targetLayout: targetLayout,
-    );
-
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -134,16 +141,15 @@ class ConditionInspectionCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(evaluation.badgeStatus, evaluation.badgeLabel),
+              _buildHeader(),
               const SizedBox(height: 4),
               _buildScheduleInfo(),
               const SizedBox(height: 12),
               _buildThumbnailsRow(),
               const SizedBox(height: 12),
-              _buildAiSummaryBadge(
-                evaluation.summaryText,
-                evaluation.isMatching,
-              ),
+              _buildTargetRow(),
+              const SizedBox(height: 8),
+              _buildAnalysisSummary(),
             ],
           ),
         ),
@@ -151,22 +157,7 @@ class ConditionInspectionCard extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(String cvStatus, String cvLabel) {
-    final inspection = booking.inspectionStatus.toLowerCase();
-    final String badgeStatus;
-    final String badgeLabel;
-
-    if (inspection == 'verified') {
-      badgeStatus = 'approved';
-      badgeLabel = 'Verified';
-    } else if (inspection == 'flagged') {
-      badgeStatus = 'rejected';
-      badgeLabel = 'Flagged';
-    } else {
-      badgeStatus = cvStatus;
-      badgeLabel = cvLabel;
-    }
-
+  Widget _buildHeader() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -181,7 +172,10 @@ class ConditionInspectionCard extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        StatusBadge(status: badgeStatus, customLabel: badgeLabel),
+        StatusBadge(
+          status: presentation.badgeStatus,
+          customLabel: presentation.badgeLabel,
+        ),
       ],
     );
   }
@@ -244,7 +238,7 @@ class ConditionInspectionCard extends StatelessWidget {
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
-          child: imageUrl != null && imageUrl.isNotEmpty
+          child: imageUrl != null && imageUrl.trim().isNotEmpty
               ? Image.network(
                   imageUrl,
                   fit: BoxFit.cover,
@@ -269,7 +263,26 @@ class ConditionInspectionCard extends StatelessWidget {
     );
   }
 
-  Widget _buildAiSummaryBadge(String summaryText, bool isMatching) {
+  Widget _buildTargetRow() {
+    return Row(
+      children: [
+        const Icon(
+          Icons.grid_view_outlined,
+          size: 14,
+          color: AppColors.textSecondary,
+        ),
+        const SizedBox(width: 6),
+        Text(
+          'Room target: ${presentation.targetLayoutLabel}',
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAnalysisSummary() {
+    final verified = presentation.inspectionStatus == 'verified';
+    final flagged = presentation.inspectionStatus == 'flagged';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -279,16 +292,20 @@ class ConditionInspectionCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isMatching
+            verified
                 ? Icons.check_circle_outline
-                : Icons.warning_amber_rounded,
+                : (flagged ? Icons.flag_outlined : Icons.info_outline),
             size: 16,
-            color: isMatching ? AppColors.success : AppColors.warning,
+            color: verified
+                ? AppColors.success
+                : (flagged ? AppColors.error : AppColors.warning),
           ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              summaryText,
+              presentation.inspectionStatus == 'pending'
+                  ? presentation.evidenceMessage
+                  : 'Manual decision: ${presentation.badgeLabel}',
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
