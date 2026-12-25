@@ -143,3 +143,43 @@ class RegularSchedule {
     );
   }
 }
+
+/// ID-free class create input; the server assigns the row ID and room label.
+class ClassInput {
+  const ClassInput({
+    required this.roomId,
+    required this.courseCode,
+    required this.courseName,
+    required this.lecturerName,
+    required this.classGroup,
+    required this.dayOfWeek,
+    required this.startTime,
+    required this.endTime,
+    required this.semester,
+    this.isActive = true,
+  });
+
+  factory ClassInput.fromSchedule(RegularSchedule schedule) => ClassInput(
+    roomId: schedule.roomId,
+    courseCode: schedule.courseCode,
+    courseName: schedule.courseName,
+    lecturerName: schedule.lecturerName,
+    classGroup: schedule.classGroup,
+    dayOfWeek: schedule.dayOfWeek,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
+    semester: schedule.semester,
+    isActive: schedule.isActive,
+  );
+
+  final String roomId;
+  final String courseCode;
+  final String courseName;
+  final String lecturerName;
+  final String classGroup;
+  final int dayOfWeek;
+  final String startTime;
+  final String endTime;
+  final String semester;
+  final bool isActive;
+}

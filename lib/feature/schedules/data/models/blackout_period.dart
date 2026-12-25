@@ -1,3 +1,5 @@
+import '../../../../core/helper/date_time_utils.dart';
+
 /// Model entitas periode blackout/pemblokiran ruangan kampus untuk SINI-GAN.
 /// Ruangan pada periode blackout tidak dapat dipinjam oleh mahasiswa/ormawa
 /// (misal untuk UTS, UAS, Maintenance Gedung, atau Dies Natalis).
@@ -107,4 +109,37 @@ class BlackoutPeriod {
       createdBy: json['createdBy'] as String? ?? '',
     );
   }
+}
+
+/// ID-free closure create input carrying civil `YYYY-MM-DD` dates.
+class ClosureInput {
+  const ClosureInput({
+    this.roomId,
+    required this.title,
+    required this.reason,
+    required this.startDate,
+    required this.endDate,
+    this.isActive = true,
+    this.createdBy = '',
+  });
+
+  factory ClosureInput.fromPeriod(BlackoutPeriod period) => ClosureInput(
+    roomId: period.roomId,
+    title: period.title,
+    reason: period.reason,
+    startDate: CampusTime.formatCivil(period.startDate),
+    endDate: CampusTime.formatCivil(period.endDate),
+    isActive: period.isActive,
+    createdBy: period.createdBy,
+  );
+
+  final String? roomId;
+  final String title;
+  final String reason;
+  final String startDate;
+  final String endDate;
+  final bool isActive;
+  final String createdBy;
+
+  bool get appliesToAllRooms => roomId == null || roomId!.isEmpty;
 }
