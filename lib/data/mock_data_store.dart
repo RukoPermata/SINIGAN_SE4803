@@ -479,7 +479,13 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     _save();
   }
 
-  /// Mengajukan permohonan peminjaman ke backend (atau lokal jika offline).
+  /// Mengajukan permohonan peminjaman ke backend.
+  ///
+  /// There is no unsent local fallback: a submission that the server did not
+  /// confirm never becomes a history row. A refusal rethrows and a lost reply
+  /// propagates, so the form keeps its draft and never announces success for
+  /// an unconfirmed request. Repeat creates on an ambiguous outcome are
+  /// blocked until durable retry (task 27a) is wired.
   Future<Booking> submitBooking({
     required Room room,
     required DateTime date,
@@ -488,40 +494,27 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     required String purpose,
   }) async {
     final session = SessionRepository.generation;
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      final created = await _bookingApi.createBooking(
-        roomId: room.id,
-        date: date,
-        startTime: startTime,
-        endTime: endTime,
-        purpose: purpose,
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      throw ApiException(
+        'A confirmed server session is required to submit a booking',
+        kind: ApiErrorKind.offline,
       );
-      if (!SessionRepository.isCurrent(session)) {
-        throw const SessionSuperseded();
-      }
-      _bookings.insert(0, created);
-      update();
-      _save();
-      SessionRepository.instance.refreshProfile().catchError((_) {});
-      return created;
     }
-
-    final localBooking = Booking(
-      id: 'book-${DateTime.now().millisecondsSinceEpoch}',
+    final created = await _bookingApi.createBooking(
       roomId: room.id,
-      roomName: room.name,
-      building: room.building,
-      userName: SessionRepository.instance.currentUser?.name ?? '',
-      userNim: SessionRepository.instance.currentUser?.identityNumber ?? '',
       date: date,
       startTime: startTime,
       endTime: endTime,
       purpose: purpose,
-      status: BookingStatus.pending,
-      createdAt: DateTime.now(),
     );
-    addBooking(localBooking);
-    return localBooking;
+    if (!SessionRepository.isCurrent(session)) {
+      throw const SessionSuperseded();
+    }
+    _bookings.insert(0, created);
+    update();
+    _save();
+    SessionRepository.instance.refreshProfile().catchError((_) {});
+    return created;
   }
 
   /// Replaces the confirmed booking row by ID, including nulls.

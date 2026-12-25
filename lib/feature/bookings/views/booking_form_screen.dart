@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../config/network/api_transport.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../data/mock_data_store.dart';
@@ -107,6 +108,14 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _isSubmitting) return;
 
+    if (_controller.isUncertain) {
+      _showError(
+        'The previous submission could not be confirmed. '
+        'Retry from History before submitting again.',
+      );
+      return;
+    }
+
     final check = _controller.checkSlot();
     if (check != BookingSlotCheck.ok) {
       _showError(
@@ -138,8 +147,19 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       );
 
       Get.off(() => const BookingHistoryScreen());
+    } on ApiException catch (error) {
+      if (!mounted || !SessionRepository.isCurrent(session)) return;
+      // A timeout or offline outcome is ambiguous: block a repeat create so a
+      // lost reply can never become a second request. A definite refusal
+      // (validation/conflict/auth) keeps the draft editable for a fresh try.
+      if (error.kind == ApiErrorKind.timeout ||
+          error.kind == ApiErrorKind.offline) {
+        _controller.markUncertain();
+      }
+      _showError(error.toString());
     } catch (error) {
       if (!mounted || !SessionRepository.isCurrent(session)) return;
+      _controller.markUncertain();
       _showError(error.toString());
     } finally {
       if (mounted && SessionRepository.isCurrent(session)) {

@@ -149,9 +149,31 @@ class BookingFormViewModel extends GetxController {
     return BookingSlotCheck.ok;
   }
 
-  /// True only for a confirmed free interval; unknown, stale or failed reads
-  /// never enable submission.
-  bool get canSubmit => checkSlot() == BookingSlotCheck.ok;
+  /// True only for a confirmed free interval with no unresolved ambiguity.
+  bool get canSubmit => !_uncertain && checkSlot() == BookingSlotCheck.ok;
+
+  /// Set when a submission outcome was ambiguous (a timeout or a lost reply).
+  ///
+  /// Until durable key-based retry is wired (task 27a), a repeat create on an
+  /// ambiguous outcome is blocked so a lost response can never produce two
+  /// requests. The draft stays editable; only resubmission is held.
+  bool _uncertain = false;
+
+  bool get isUncertain => _uncertain;
+
+  /// Records that the last submission outcome was ambiguous.
+  void markUncertain() {
+    if (_uncertain) return;
+    _uncertain = true;
+    update();
+  }
+
+  /// Clears the uncertain hold once an explicit retry or edit resolves it.
+  void clearUncertain() {
+    if (!_uncertain) return;
+    _uncertain = false;
+    update();
+  }
 
   /// Human-readable reason the selected slot cannot be submitted.
   String? get blockingMessage {
