@@ -13,10 +13,10 @@ import '../feature/bookings/data/models/booking.dart';
 import '../feature/schedules/data/models/regular_schedule.dart';
 import '../feature/rooms/data/models/room.dart';
 import 'repositories/booking_repository.dart';
+import 'repositories/notification_repository.dart';
 import 'repositories/room_repository.dart';
 import 'repositories/schedule_repository.dart';
 import 'repositories/session_repository.dart';
-import 'services/notification_service.dart';
 import 'services/room_service.dart';
 
 /// Single source of truth aplikasi SINI-GAN.
@@ -44,11 +44,15 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   /// legacy callers and tests keep working during the handoff.
   BookingRepository get _bookingRepository => BookingRepository.instance;
 
+  /// Notifications are owned by [NotificationRepository]; the store only
+  /// forwards so legacy callers keep working during the handoff.
+  NotificationRepository get _notificationRepository =>
+      NotificationRepository.instance;
+
   static MockDataStore? _instance;
 
   /// Sumber operasi backend; tes mengganti binding ini dengan fake.
   RoomApi get _roomApi => Get.find<RoomApi>();
-  NotificationApi get _notificationApi => Get.find<NotificationApi>();
 
   /// Mengganti operasi backend (dipakai tes sebelum store disentuh).
   /// Mengosongkan seluruh data di memori tanpa menyentuh SharedPreferences.
@@ -56,8 +60,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     _roomRepository.reset();
     _schedules.clearForTest();
     _bookingRepository.clearForTest();
-    _notifications = [];
-    _unreadNotificationCount = 0;
+    _notificationRepository.clearForTest();
     _failedReads.clear();
     _roomsConfirmed = false;
     _syncing = false;
@@ -80,8 +83,6 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   // Kunci penyimpanan lokal
   static const String _kRooms = 'sg_rooms';
 
-  List<AppNotification> _notifications = [];
-  int _unreadNotificationCount = 0;
   bool _roomsConfirmed = false;
 
   // ==========================================
@@ -106,8 +107,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     _roomRepository.reset();
     await _schedules.clear();
     await _bookingRepository.clear();
-    _notifications = [];
-    _unreadNotificationCount = 0;
+    _notificationRepository.clear();
     _failedReads.clear();
     _roomsConfirmed = false;
     _syncing = false;
@@ -168,11 +168,13 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   /// Daftar seluruh periode blackout/pemblokiran ruangan
   List<BlackoutPeriod> get blackoutPeriods => _schedules.blackouts;
 
-  /// Daftar notifikasi pengguna
-  List<AppNotification> get notifications => List.unmodifiable(_notifications);
+  /// Daftar notifikasi pengguna (dimiliki oleh [NotificationRepository]).
+  List<AppNotification> get notifications =>
+      _notificationRepository.notifications;
 
   /// Jumlah notifikasi yang belum dibaca
-  int get unreadNotificationCount => _unreadNotificationCount;
+  int get unreadNotificationCount =>
+      _notificationRepository.unreadNotificationCount;
 
   /// Resource keys whose last read failed; a retry reloads only these.
   final Set<String> _failedReads = {};
@@ -277,28 +279,28 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
           return true;
         }),
       if (targets.contains(_readNotifications))
-        read(_readNotifications, _notificationApi.getNotifications),
+        read(_readNotifications, () async {
+          if (!await _notificationRepository.refreshNotifications()) {
+            throw StateError('Notification read failed');
+          }
+          return true;
+        }),
     ]);
     if (!SessionRepository.isCurrent(session)) return;
     var i = 0;
     final roomsResult = targets.contains(_readRooms)
         ? results[i++] as List<Room>?
         : null;
-    // Class and closure reads are adopted by ScheduleRepository itself.
+    // Class, closure, booking and notification reads are adopted by their own
+    // repositories.
     if (targets.contains(_readSchedules)) i++;
     if (targets.contains(_readBlackouts)) i++;
     if (targets.contains(_readBookings)) i++;
-    final notifRes = targets.contains(_readNotifications)
-        ? results[i++] as ({List<AppNotification> items, int unreadCount})?
-        : null;
+    if (targets.contains(_readNotifications)) i++;
 
     if (roomsResult != null) {
       _roomRepository.replaceFromServer(roomsResult, since: roomRevision);
       _roomsConfirmed = true;
-    }
-    if (notifRes != null) {
-      _notifications = notifRes.items;
-      _unreadNotificationCount = notifRes.unreadCount;
     }
     await _persist(session: session);
     if (SessionRepository.isCurrent(session)) {
