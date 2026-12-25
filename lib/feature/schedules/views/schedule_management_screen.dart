@@ -3,9 +3,11 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/schedule_management_controller.dart';
+import 'class_form.dart';
 
 import 'package:get/get.dart';
 
+import '../../../config/network/api_transport.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
@@ -33,6 +35,7 @@ class ScheduleManagementScreen extends StatefulWidget {
 
 class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
     with SingleTickerProviderStateMixin {
+  final Set<String> _pendingClassToggles = {};
   late TabController _tabController;
 
   late final ScheduleManagementController _controller;
@@ -413,11 +416,9 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                     value: item.isActive,
                     activeThumbColor: AppColors.primary,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onChanged: (_) {
-                      MockDataStore.instance.toggleRegularScheduleStatus(
-                        item.id,
-                      );
-                    },
+                    onChanged: _pendingClassToggles.contains(item.id)
+                        ? null
+                        : (val) => _setScheduleActive(item, val),
                   ),
                 ),
 
@@ -892,557 +893,121 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
     );
   }
 
+  Future<void> _setScheduleActive(RegularSchedule item, bool active) async {
+    if (_pendingClassToggles.contains(item.id)) return;
+    setState(() => _pendingClassToggles.add(item.id));
+    try {
+      await MockDataStore.instance.toggleRegularScheduleStatus(
+        item.id,
+        isActive: active,
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('Failed to update schedule: ${error.message}'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _pendingClassToggles.remove(item.id));
+    }
+  }
+
   // ===========================================================================
   // DIALOG TAMBAH JADWAL PERKULIAHAN REGULER (FR-11)
   // ===========================================================================
 
-  void _showAddScheduleDialog(List<Room> rooms) {
+  Future<void> _showAddScheduleDialog(List<Room> rooms) async {
     if (rooms.isEmpty) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('No rooms available')));
       return;
     }
-
-    final formKey = GlobalKey<FormState>();
-    String selectedRoomId = rooms.first.id;
-    int selectedDay = 1; // Senin
-    TimeOfDay startTime = const TimeOfDay(hour: 7, minute: 30);
-    TimeOfDay endTime = const TimeOfDay(hour: 10, minute: 30);
-
-    final courseCodeCtrl = TextEditingController();
-    final courseNameCtrl = TextEditingController();
-    final lecturerCtrl = TextEditingController();
-    final classGroupCtrl = TextEditingController(text: 'SE-48-01');
-    final semesterCtrl = TextEditingController(text: 'Even Semester 2024/2025');
-
-    showDialog(
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final selectedRoom = rooms.firstWhere(
-              (r) => r.id == selectedRoomId,
-              orElse: () => rooms.first,
-            );
-
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              title: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.lavender,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.add_chart_outlined,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Add Regular Schedule',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: SizedBox(
-                width: MediaQuery.of(context).size.width * 0.9,
-                child: SingleChildScrollView(
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Select Class Room *',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
-                          initialValue: selectedRoomId,
-                          decoration: InputDecoration(
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                          ),
-                          items: rooms.map((r) {
-                            return DropdownMenuItem(
-                              value: r.id,
-                              child: Text(
-                                '${r.name} - ${r.building}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setDialogState(() => selectedRoomId = val);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Hari & Waktu
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Day *',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  DropdownButtonFormField<int>(
-                                    initialValue: selectedDay,
-                                    decoration: InputDecoration(
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 12,
-                                          ),
-                                    ),
-                                    items: const [
-                                      DropdownMenuItem(
-                                        value: 1,
-                                        child: Text('Monday'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 2,
-                                        child: Text('Tuesday'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 3,
-                                        child: Text('Wednesday'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 4,
-                                        child: Text('Thursday'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 5,
-                                        child: Text('Friday'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 6,
-                                        child: Text('Saturday'),
-                                      ),
-                                    ],
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        setDialogState(() => selectedDay = val);
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Jam Mulai & Jam Selesai
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Start Time *',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () async {
-                                      final picked = await showTimePicker(
-                                        context: context,
-                                        initialTime: startTime,
-                                      );
-                                      if (picked != null) {
-                                        setDialogState(
-                                          () => startTime = picked,
-                                        );
-                                      }
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 12,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(
-                                          color: AppColors.border,
-                                        ),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.access_time,
-                                            size: 16,
-                                            color: AppColors.primary,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            DateTimeUtils.formatTime(startTime),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'End Time *',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () async {
-                                      final picked = await showTimePicker(
-                                        context: context,
-                                        initialTime: endTime,
-                                      );
-                                      if (picked != null) {
-                                        setDialogState(() => endTime = picked);
-                                      }
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 12,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(
-                                          color: AppColors.border,
-                                        ),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.access_time,
-                                            size: 16,
-                                            color: AppColors.primary,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            DateTimeUtils.formatTime(endTime),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Nama Mata Kuliah
-                        const Text(
-                          'Course Name *',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: courseNameCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'e.g. Mobile Application Programming',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                          ),
-                          validator: (val) => val == null || val.trim().isEmpty
-                              ? 'Course name is required'
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Kode MK & Kelas
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Course Code *',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextFormField(
-                                    controller: courseCodeCtrl,
-                                    decoration: InputDecoration(
-                                      hintText: 'SE4803',
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 12,
-                                          ),
-                                    ),
-                                    validator: (val) =>
-                                        val == null || val.trim().isEmpty
-                                        ? 'Required'
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 2,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Class / Group *',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextFormField(
-                                    controller: classGroupCtrl,
-                                    decoration: InputDecoration(
-                                      hintText: 'SE-48-01',
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 12,
-                                          ),
-                                    ),
-                                    validator: (val) =>
-                                        val == null || val.trim().isEmpty
-                                        ? 'Required'
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Dosen Pengampu
-                        const Text(
-                          'Lecturer *',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: lecturerCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'Lecturer full name with title',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                          ),
-                          validator: (val) => val == null || val.trim().isEmpty
-                              ? 'Lecturer name is required'
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Semester
-                        const Text(
-                          'Semester *',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: semesterCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'Even Semester 2024/2025',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () {
-                    if (formKey.currentState?.validate() ?? false) {
-                      final newSchedule = RegularSchedule(
-                        id: 'sched-${DateTime.now().millisecondsSinceEpoch}',
-                        roomId: selectedRoom.id,
-                        roomName: selectedRoom.name,
-                        courseCode: courseCodeCtrl.text.trim().toUpperCase(),
-                        courseName: courseNameCtrl.text.trim(),
-                        lecturerName: lecturerCtrl.text.trim(),
-                        classGroup: classGroupCtrl.text.trim(),
-                        dayOfWeek: selectedDay,
-                        startTime: DateTimeUtils.formatTime(startTime),
-                        endTime: DateTimeUtils.formatTime(endTime),
-                        semester: semesterCtrl.text.trim().isEmpty
-                            ? 'Even Semester 2024/2025'
-                            : semesterCtrl.text.trim(),
-                        isActive: true,
-                      );
-
-                      MockDataStore.instance.addRegularSchedule(newSchedule);
-                      Navigator.pop(ctx);
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: AppColors.success,
-                          content: Text(
-                            'Schedule "${newSchedule.courseName}" saved',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text('Save Schedule'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (ctx) => ClassFormDialog(
+        rooms: rooms,
+        onSave: (input) async {
+          await MockDataStore.instance.addRegularScheduleInput(input);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppColors.success,
+              content: Text('Schedule "${input.courseName}" saved'),
+            ),
+          );
+        },
+      ),
     );
   }
 
-  void _confirmDeleteSchedule(RegularSchedule item) {
-    showDialog(
+  Future<void> _confirmDeleteSchedule(RegularSchedule item) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var busy = false;
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Class Schedule?'),
-        content: Text(
-          'Are you sure you want to delete the class "${item.courseName}" (${item.dayName}, ${item.timeRange}) in room ${item.roomName}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Delete Class Schedule?'),
+          content: Text(
+            'Are you sure you want to delete the class "${item.courseName}" (${item.dayName}, ${item.timeRange}) in room ${item.roomName}?',
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            onPressed: () {
-              MockDataStore.instance.deleteRegularSchedule(item.id);
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  backgroundColor: AppColors.error,
-                  content: Text('Jadwal "${item.courseName}" telah dihapus'),
-                ),
-              );
-            },
-            child: const Text('Delete Schedule'),
-          ),
-        ],
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setDialogState(() => busy = true);
+                      try {
+                        await MockDataStore.instance.deleteRegularSchedule(
+                          item.id,
+                        );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx, true);
+                      } on ApiException catch (error) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => busy = false);
+                        messenger.hideCurrentSnackBar();
+                        messenger.showSnackBar(
+                          SnackBar(
+                            backgroundColor: AppColors.error,
+                            content: Text(
+                              'Failed to delete schedule: ${error.message}',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+              child: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Delete Schedule'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.error,
+        content: Text('Jadwal "${item.courseName}" telah dihapus'),
       ),
     );
   }

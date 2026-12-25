@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/network/api_transport.dart';
+import '../core/helper/date_time_utils.dart';
 import 'api_ports.dart';
 import '../feature/notifications/data/models/app_notification.dart';
 import '../feature/rooms/controllers/room_catalog_controller.dart';
@@ -419,68 +420,204 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     return _regularSchedules.where((s) => s.roomId == roomId).toList();
   }
 
-  /// Menambah jadwal kuliah reguler baru
-  void addRegularSchedule(RegularSchedule schedule) {
+  static bool _isWriteRefusal(ApiException error) =>
+      error.kind == ApiErrorKind.conflict ||
+      error.kind == ApiErrorKind.validation ||
+      error.kind == ApiErrorKind.authentication ||
+      error.kind == ApiErrorKind.forbidden;
+
+  /// Menambah jadwal kuliah reguler baru setelah server mengonfirmasi.
+  ///
+  /// The draft is ID-free: the server assigns the ID and room label. A refused
+  /// save rethrows without inventing a row; a lost response rereads the list
+  /// and adopts an exact match once.
+  Future<void> addRegularSchedule(RegularSchedule schedule) async {
+    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
+      return addRegularScheduleInput(ClassInput.fromSchedule(schedule));
+    }
     _regularSchedules.add(schedule);
     update();
     _save();
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      final session = SessionRepository.generation;
-      _scheduleApi
-          .createSchedule(schedule)
-          .then((created) {
-            if (!SessionRepository.isCurrent(session)) return;
-            final idx = _regularSchedules.indexWhere(
-              (s) => s.id == schedule.id,
-            );
-            if (idx != -1) {
-              _regularSchedules[idx] = created;
-              update();
-              _save();
-            }
-          })
-          .catchError((_) {});
-    }
   }
 
-  /// Memperbarui jadwal kuliah reguler yang sudah ada
-  void updateRegularSchedule(RegularSchedule schedule) {
+  /// ID-free class create from a form draft.
+  ///
+  /// Remote: the server assigns the row ID and room label. Offline cache (and
+  /// tests): the row is stored locally with the catalog room name so no room
+  /// name is lost.
+  Future<void> addRegularScheduleInput(ClassInput input) async {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      final room = getRoomById(input.roomId);
+      if (room == null) {
+        throw ApiException(
+          'Room ${input.roomId} is not in the catalog',
+          kind: ApiErrorKind.validation,
+        );
+      }
+      _regularSchedules.add(
+        RegularSchedule(
+          id: 'sched-${DateTime.now().microsecondsSinceEpoch}',
+          roomId: input.roomId,
+          roomName: room.name,
+          courseCode: input.courseCode,
+          courseName: input.courseName,
+          lecturerName: input.lecturerName,
+          classGroup: input.classGroup,
+          dayOfWeek: input.dayOfWeek,
+          startTime: input.startTime,
+          endTime: input.endTime,
+          semester: input.semester,
+          isActive: input.isActive,
+        ),
+      );
+      update();
+      _save();
+      return;
+    }
+    final session = SessionRepository.generation;
+    RegularSchedule? created;
+    try {
+      created = await _scheduleApi.createScheduleInput(input);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final list = await _scheduleApi.getSchedules();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final s in list) {
+        if (s.roomId == input.roomId &&
+            s.courseCode == input.courseCode &&
+            s.courseName == input.courseName &&
+            s.lecturerName == input.lecturerName &&
+            s.classGroup == input.classGroup &&
+            s.dayOfWeek == input.dayOfWeek &&
+            s.startTime == input.startTime &&
+            s.endTime == input.endTime &&
+            s.semester == input.semester &&
+            s.isActive == input.isActive) {
+          created = s;
+          break;
+        }
+      }
+      if (created == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    _regularSchedules.add(created);
+    update();
+    _save();
+  }
+
+  /// Memperbarui jadwal kuliah reguler setelah server mengonfirmasi.
+  Future<void> updateRegularSchedule(RegularSchedule schedule) async {
     final index = _regularSchedules.indexWhere((s) => s.id == schedule.id);
-    if (index != -1) {
+    if (index == -1) return;
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
       _regularSchedules[index] = schedule;
       update();
       _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _scheduleApi.updateSchedule(schedule).catchError((_) => schedule);
-      }
+      return;
     }
+    final session = SessionRepository.generation;
+    RegularSchedule? saved;
+    try {
+      saved = await _scheduleApi.updateSchedule(schedule);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final list = await _scheduleApi.getSchedules();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final s in list) {
+        if (s.id == schedule.id && _sameScheduleFields(s, schedule)) {
+          saved = s;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _regularSchedules.indexWhere((s) => s.id == saved!.id);
+    if (idx == -1) return;
+    _regularSchedules[idx] = saved;
+    update();
+    _save();
   }
 
-  /// Menghapus jadwal kuliah reguler berdasarkan ID
-  void deleteRegularSchedule(String scheduleId) {
+  /// Menghapus jadwal kuliah reguler setelah server mengonfirmasi.
+  Future<void> deleteRegularSchedule(String scheduleId) async {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _regularSchedules.removeWhere((s) => s.id == scheduleId);
+      update();
+      _save();
+      return;
+    }
+    final session = SessionRepository.generation;
+    try {
+      await _scheduleApi.deleteSchedule(scheduleId);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      if (error.kind != ApiErrorKind.notFound) {
+        final list = await _scheduleApi.getSchedules();
+        if (!SessionRepository.isCurrent(session)) return;
+        if (list.any((s) => s.id == scheduleId)) rethrow;
+      }
+    }
+    if (!SessionRepository.isCurrent(session)) return;
     _regularSchedules.removeWhere((s) => s.id == scheduleId);
     update();
     _save();
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      _scheduleApi.deleteSchedule(scheduleId).catchError((_) {});
-    }
   }
 
-  /// Mengubah status aktif/nonaktif jadwal perkuliahan reguler
-  void toggleRegularScheduleStatus(String scheduleId) {
+  /// Mengubah status aktif/nonaktif jadwal setelah server mengonfirmasi.
+  ///
+  /// A lost response rereads the list and only applies the toggle when the
+  /// server shows the desired state; the toggle is never repeated blindly.
+  Future<void> toggleRegularScheduleStatus(
+    String scheduleId, {
+    bool? isActive,
+  }) async {
     final index = _regularSchedules.indexWhere((s) => s.id == scheduleId);
-    if (index != -1) {
-      final current = _regularSchedules[index];
-      _regularSchedules[index] = current.copyWith(isActive: !current.isActive);
+    if (index == -1) return;
+    final current = _regularSchedules[index];
+    final desired = isActive ?? !current.isActive;
+    if (current.isActive == desired) return;
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _regularSchedules[index] = current.copyWith(isActive: desired);
       update();
       _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _scheduleApi
-            .toggleScheduleStatus(scheduleId)
-            .catchError((_) => current);
-      }
+      return;
     }
+    final session = SessionRepository.generation;
+    RegularSchedule? saved;
+    try {
+      saved = await _scheduleApi.toggleScheduleStatus(scheduleId);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final list = await _scheduleApi.getSchedules();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final s in list) {
+        if (s.id == scheduleId && s.isActive == desired) {
+          saved = s;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _regularSchedules.indexWhere((s) => s.id == scheduleId);
+    if (idx == -1) return;
+    _regularSchedules[idx] = saved;
+    update();
+    _save();
   }
+
+  static bool _sameScheduleFields(RegularSchedule a, RegularSchedule b) =>
+      a.roomId == b.roomId &&
+      a.courseCode == b.courseCode &&
+      a.courseName == b.courseName &&
+      a.lecturerName == b.lecturerName &&
+      a.classGroup == b.classGroup &&
+      a.dayOfWeek == b.dayOfWeek &&
+      a.startTime == b.startTime &&
+      a.endTime == b.endTime &&
+      a.semester == b.semester &&
+      a.isActive == b.isActive;
 
   // ==========================================
   // BLACKOUT PERIOD METHODS
@@ -494,64 +631,149 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     }).toList();
   }
 
-  /// Menambah periode blackout baru
-  void addBlackoutPeriod(BlackoutPeriod period) {
-    _blackoutPeriods.add(period);
+  /// Menambah periode blackout baru setelah server mengonfirmasi.
+  Future<void> addBlackoutPeriod(BlackoutPeriod period) async {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _blackoutPeriods.add(period);
+      update();
+      _save();
+      return;
+    }
+    final session = SessionRepository.generation;
+    BlackoutPeriod? created;
+    try {
+      created = await _blackoutApi.createBlackoutInput(
+        ClosureInput.fromPeriod(period),
+      );
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final list = await _blackoutApi.getBlackouts();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final b in list) {
+        if (_sameClosureFields(b, period)) {
+          created = b;
+          break;
+        }
+      }
+      if (created == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    _blackoutPeriods.add(created);
     update();
     _save();
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      final session = SessionRepository.generation;
-      _blackoutApi
-          .createBlackout(period)
-          .then((created) {
-            if (!SessionRepository.isCurrent(session)) return;
-            final idx = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
-            if (idx != -1) {
-              _blackoutPeriods[idx] = created;
-              update();
-              _save();
-            }
-          })
-          .catchError((_) {});
-    }
   }
 
-  /// Memperbarui periode blackout yang sudah ada
-  void updateBlackoutPeriod(BlackoutPeriod period) {
-    final index = _blackoutPeriods.indexWhere((bo) => bo.id == period.id);
-    if (index != -1) {
+  /// Memperbarui periode blackout setelah server mengonfirmasi.
+  Future<void> updateBlackoutPeriod(
+    BlackoutPeriod period, {
+    bool preserveScope = false,
+  }) async {
+    final index = _blackoutPeriods.indexWhere((b) => b.id == period.id);
+    if (index == -1) return;
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
       _blackoutPeriods[index] = period;
       update();
       _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _blackoutApi.updateBlackout(period).catchError((_) => period);
-      }
+      return;
     }
-  }
-
-  /// Menghapus periode blackout berdasarkan ID
-  void deleteBlackoutPeriod(String periodId) {
-    _blackoutPeriods.removeWhere((bo) => bo.id == periodId);
+    final session = SessionRepository.generation;
+    BlackoutPeriod? saved;
+    try {
+      saved = await _blackoutApi.updateBlackout(
+        period,
+        preserveScope: preserveScope,
+      );
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final list = await _blackoutApi.getBlackouts();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final b in list) {
+        if (b.id == period.id && _sameClosureFields(b, period)) {
+          saved = b;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _blackoutPeriods.indexWhere((b) => b.id == saved!.id);
+    if (idx == -1) return;
+    _blackoutPeriods[idx] = saved;
     update();
     _save();
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      _blackoutApi.deleteBlackout(periodId).catchError((_) {});
-    }
   }
 
-  /// Mengubah status aktif/nonaktif periode blackout
-  void toggleBlackoutStatus(String periodId) {
-    final index = _blackoutPeriods.indexWhere((bo) => bo.id == periodId);
-    if (index != -1) {
-      final current = _blackoutPeriods[index];
-      _blackoutPeriods[index] = current.copyWith(isActive: !current.isActive);
+  /// Menghapus periode blackout setelah server mengonfirmasi.
+  Future<void> deleteBlackoutPeriod(String periodId) async {
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _blackoutPeriods.removeWhere((b) => b.id == periodId);
       update();
       _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _blackoutApi.toggleBlackoutStatus(periodId).catchError((_) => current);
+      return;
+    }
+    final session = SessionRepository.generation;
+    try {
+      await _blackoutApi.deleteBlackout(periodId);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      if (error.kind != ApiErrorKind.notFound) {
+        final list = await _blackoutApi.getBlackouts();
+        if (!SessionRepository.isCurrent(session)) return;
+        if (list.any((b) => b.id == periodId)) rethrow;
       }
     }
+    if (!SessionRepository.isCurrent(session)) return;
+    _blackoutPeriods.removeWhere((b) => b.id == periodId);
+    update();
+    _save();
   }
+
+  /// Mengubah status aktif/nonaktif periode blackout setelah konfirmasi.
+  Future<void> toggleBlackoutStatus(String periodId, {bool? isActive}) async {
+    final index = _blackoutPeriods.indexWhere((b) => b.id == periodId);
+    if (index == -1) return;
+    final current = _blackoutPeriods[index];
+    final desired = isActive ?? !current.isActive;
+    if (current.isActive == desired) return;
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _blackoutPeriods[index] = current.copyWith(isActive: desired);
+      update();
+      _save();
+      return;
+    }
+    final session = SessionRepository.generation;
+    BlackoutPeriod? saved;
+    try {
+      saved = await _blackoutApi.toggleBlackoutStatus(periodId);
+    } on ApiException catch (error) {
+      if (_isWriteRefusal(error)) rethrow;
+      final list = await _blackoutApi.getBlackouts();
+      if (!SessionRepository.isCurrent(session)) return;
+      for (final b in list) {
+        if (b.id == periodId && b.isActive == desired) {
+          saved = b;
+          break;
+        }
+      }
+      if (saved == null) rethrow;
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    final idx = _blackoutPeriods.indexWhere((b) => b.id == periodId);
+    if (idx == -1) return;
+    _blackoutPeriods[idx] = saved;
+    update();
+    _save();
+  }
+
+  static bool _sameClosureFields(BlackoutPeriod a, BlackoutPeriod b) =>
+      a.roomId == b.roomId &&
+      a.title == b.title &&
+      a.reason == b.reason &&
+      CampusTime.formatCivil(a.startDate) ==
+          CampusTime.formatCivil(b.startDate) &&
+      CampusTime.formatCivil(a.endDate) == CampusTime.formatCivil(b.endDate) &&
+      a.isActive == b.isActive &&
+      a.createdBy == b.createdBy;
 
   // ==========================================
   // AVAILABILITY
