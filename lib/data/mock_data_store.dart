@@ -6,7 +6,6 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/network/api_transport.dart';
-import '../core/helper/date_time_utils.dart';
 import 'api_ports.dart';
 import '../feature/notifications/data/models/app_notification.dart';
 import '../feature/rooms/controllers/room_catalog_controller.dart';
@@ -15,12 +14,11 @@ import '../feature/bookings/data/models/booking.dart';
 import '../feature/schedules/data/models/regular_schedule.dart';
 import '../feature/rooms/data/models/room.dart';
 import 'repositories/room_repository.dart';
+import 'repositories/schedule_repository.dart';
 import 'repositories/session_repository.dart';
-import 'services/blackout_service.dart';
 import 'services/booking_service.dart';
 import 'services/notification_service.dart';
 import 'services/room_service.dart';
-import 'services/schedule_service.dart';
 
 /// Single source of truth aplikasi SINI-GAN.
 /// Menyimpan seluruh data (ruangan, peminjaman, jadwal kuliah, dan blackout) di memori
@@ -36,18 +34,18 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
       unawaited(syncFromServer());
     };
     _bookings = [];
-    _regularSchedules = [];
-    _blackoutPeriods = [];
   }
 
   RoomRepository get _roomRepository => RoomRepository.instance;
+
+  /// Classes and closures are owned by [ScheduleRepository]; the store only
+  /// forwards so legacy callers and tests keep working during the handoff.
+  ScheduleRepository get _schedules => ScheduleRepository.instance;
 
   static MockDataStore? _instance;
 
   /// Sumber operasi backend; tes mengganti binding ini dengan fake.
   RoomApi get _roomApi => Get.find<RoomApi>();
-  ScheduleApi get _scheduleApi => Get.find<ScheduleApi>();
-  BlackoutApi get _blackoutApi => Get.find<BlackoutApi>();
   BookingApi get _bookingApi => Get.find<BookingApi>();
   NotificationApi get _notificationApi => Get.find<NotificationApi>();
 
@@ -58,9 +56,8 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   /// Mengosongkan seluruh data di memori tanpa menyentuh SharedPreferences.
   void clearForTest() {
     _roomRepository.reset();
+    _schedules.clearForTest();
     _bookings = [];
-    _regularSchedules = [];
-    _blackoutPeriods = [];
     _notifications = [];
     _unreadNotificationCount = 0;
     _failedReads.clear();
@@ -85,12 +82,8 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   // Kunci penyimpanan lokal
   static const String _kRooms = 'sg_rooms';
   static const String _kBookings = 'sg_bookings';
-  static const String _kSchedules = 'sg_schedules';
-  static const String _kBlackouts = 'sg_blackouts';
 
   late List<Booking> _bookings;
-  late List<RegularSchedule> _regularSchedules;
-  late List<BlackoutPeriod> _blackoutPeriods;
   List<AppNotification> _notifications = [];
   int _unreadNotificationCount = 0;
   bool _roomsConfirmed = false;
@@ -108,12 +101,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     );
     _bookings =
         _decodeList(prefs.getString(_kBookings), Booking.fromJson) ?? [];
-    _regularSchedules =
-        _decodeList(prefs.getString(_kSchedules), RegularSchedule.fromJson) ??
-        [];
-    _blackoutPeriods =
-        _decodeList(prefs.getString(_kBlackouts), BlackoutPeriod.fromJson) ??
-        [];
+    await _schedules.load();
 
     update();
   }
@@ -121,9 +109,8 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   /// Menghapus seluruh data cache lokal (dipanggil saat logout).
   Future<void> clear() async {
     _roomRepository.reset();
+    await _schedules.clear();
     _bookings = [];
-    _regularSchedules = [];
-    _blackoutPeriods = [];
     _notifications = [];
     _unreadNotificationCount = 0;
     _failedReads.clear();
@@ -133,8 +120,6 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kRooms);
       await prefs.remove(_kBookings);
-      await prefs.remove(_kSchedules);
-      await prefs.remove(_kBlackouts);
     } catch (_) {}
     update();
   }
@@ -160,22 +145,12 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
       _roomRepository.rooms.map((r) => r.toJson()).toList(),
     );
     final bookings = jsonEncode(_bookings.map((b) => b.toJson()).toList());
-    final schedules = jsonEncode(
-      _regularSchedules.map((s) => s.toJson()).toList(),
-    );
-    final blackouts = jsonEncode(
-      _blackoutPeriods.map((bo) => bo.toJson()).toList(),
-    );
     try {
       final p = await SharedPreferences.getInstance();
       if (!SessionRepository.isCurrent(origin)) return;
       await p.setString(_kRooms, rooms);
       if (!SessionRepository.isCurrent(origin)) return;
       await p.setString(_kBookings, bookings);
-      if (!SessionRepository.isCurrent(origin)) return;
-      await p.setString(_kSchedules, schedules);
-      if (!SessionRepository.isCurrent(origin)) return;
-      await p.setString(_kBlackouts, blackouts);
     } catch (_) {
       // Penyimpanan lokal tidak tersedia - lewati.
     }
@@ -197,12 +172,10 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   List<Booking> get bookings => List.unmodifiable(_bookings);
 
   /// Daftar seluruh jadwal perkuliahan reguler mingguan
-  List<RegularSchedule> get regularSchedules =>
-      List.unmodifiable(_regularSchedules);
+  List<RegularSchedule> get regularSchedules => _schedules.schedules;
 
   /// Daftar seluruh periode blackout/pemblokiran ruangan
-  List<BlackoutPeriod> get blackoutPeriods =>
-      List.unmodifiable(_blackoutPeriods);
+  List<BlackoutPeriod> get blackoutPeriods => _schedules.blackouts;
 
   /// Daftar notifikasi pengguna
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
@@ -292,9 +265,19 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     final results = await Future.wait<Object?>([
       if (targets.contains(_readRooms)) read(_readRooms, _roomApi.getRooms),
       if (targets.contains(_readSchedules))
-        read(_readSchedules, _scheduleApi.getSchedules),
+        read(_readSchedules, () async {
+          if (!await _schedules.refreshSchedules()) {
+            throw StateError('Schedule read failed');
+          }
+          return true;
+        }),
       if (targets.contains(_readBlackouts))
-        read(_readBlackouts, _blackoutApi.getBlackouts),
+        read(_readBlackouts, () async {
+          if (!await _schedules.refreshBlackouts()) {
+            throw StateError('Blackout read failed');
+          }
+          return true;
+        }),
       if (targets.contains(_readBookings))
         read(_readBookings, _bookingApi.getBookings),
       if (targets.contains(_readNotifications))
@@ -305,12 +288,9 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     final roomsResult = targets.contains(_readRooms)
         ? results[i++] as List<Room>?
         : null;
-    final schedules = targets.contains(_readSchedules)
-        ? results[i++] as List<RegularSchedule>?
-        : null;
-    final blackouts = targets.contains(_readBlackouts)
-        ? results[i++] as List<BlackoutPeriod>?
-        : null;
+    // Class and closure reads are adopted by ScheduleRepository itself.
+    if (targets.contains(_readSchedules)) i++;
+    if (targets.contains(_readBlackouts)) i++;
     final bookings = targets.contains(_readBookings)
         ? results[i++] as List<Booking>?
         : null;
@@ -318,32 +298,9 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
         ? results[i++] as ({List<AppNotification> items, int unreadCount})?
         : null;
 
-    final staleList = _roomRepository.revision != roomRevision;
     if (roomsResult != null) {
       _roomRepository.replaceFromServer(roomsResult, since: roomRevision);
       _roomsConfirmed = true;
-    }
-    if (schedules != null) {
-      if (staleList) {
-        // A confirmed room change landed while this list was in flight: drop
-        // rows for rooms that are now gone instead of resurrecting orphans.
-        final roomIds = _roomRepository.rooms.map((r) => r.id).toSet();
-        _regularSchedules = schedules
-            .where((s) => s.roomId.isEmpty || roomIds.contains(s.roomId))
-            .toList();
-      } else {
-        _regularSchedules = schedules;
-      }
-    }
-    if (blackouts != null) {
-      if (staleList) {
-        final roomIds = _roomRepository.rooms.map((r) => r.id).toSet();
-        _blackoutPeriods = blackouts
-            .where((b) => b.roomId == null || roomIds.contains(b.roomId))
-            .toList();
-      } else {
-        _blackoutPeriods = blackouts;
-      }
     }
     if (bookings != null) _bookings = bookings;
     if (notifRes != null) {
@@ -396,433 +353,60 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
   Future<void> toggleRoomStatus(String roomId, {bool? isActive}) =>
       _roomRepository.toggleRoomStatus(roomId, isActive: isActive);
 
-  /// Menghapus ruangan setelah server mengonfirmasi, lalu membuang kelas dan
-  /// blackout khusus ruangan itu. Blackout global tidak pernah ikut terhapus.
-  Future<void> deleteRoom(String roomId) async {
-    final wasPresent = _roomRepository.getRoomById(roomId) != null;
-    await _roomRepository.deleteRoom(roomId);
-    // Refused or superseded deletes keep the cache; only a confirmed removal
-    // cascades to the dependent rows.
-    final removed = wasPresent && _roomRepository.getRoomById(roomId) == null;
-    if (!removed) return;
-    _regularSchedules.removeWhere((s) => s.roomId == roomId);
-    _blackoutPeriods.removeWhere((bo) => bo.roomId == roomId);
-    update();
-    _save();
-  }
+  /// Menghapus ruangan setelah server mengonfirmasi. Kelas dan blackout khusus
+  /// ruangan itu dibuang oleh [ScheduleRepository] saat menerima RoomChange.
+  Future<void> deleteRoom(String roomId) => _roomRepository.deleteRoom(roomId);
 
   // ==========================================
-  // REGULAR SCHEDULE METHODS
+  // REGULAR SCHEDULE METHODS (owned by ScheduleRepository)
   // ==========================================
 
   /// Mengambil seluruh jadwal kuliah untuk ruangan tertentu
-  List<RegularSchedule> getSchedulesByRoomId(String roomId) {
-    return _regularSchedules.where((s) => s.roomId == roomId).toList();
-  }
+  List<RegularSchedule> getSchedulesByRoomId(String roomId) =>
+      _schedules.getSchedulesByRoomId(roomId);
 
-  static bool _isWriteRefusal(ApiException error) =>
-      error.kind == ApiErrorKind.conflict ||
-      error.kind == ApiErrorKind.validation ||
-      error.kind == ApiErrorKind.authentication ||
-      error.kind == ApiErrorKind.forbidden;
+  Future<void> addRegularSchedule(RegularSchedule schedule) =>
+      _schedules.addRegularSchedule(schedule);
 
-  /// Menambah jadwal kuliah reguler baru setelah server mengonfirmasi.
-  ///
-  /// The draft is ID-free: the server assigns the ID and room label. A refused
-  /// save rethrows without inventing a row; a lost response rereads the list
-  /// and adopts an exact match once.
-  Future<void> addRegularSchedule(RegularSchedule schedule) async {
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      return addRegularScheduleInput(ClassInput.fromSchedule(schedule));
-    }
-    _regularSchedules.add(schedule);
-    update();
-    _save();
-  }
+  Future<void> addRegularScheduleInput(ClassInput input) =>
+      _schedules.addRegularScheduleInput(input);
 
-  /// ID-free class create from a form draft.
-  ///
-  /// Remote: the server assigns the row ID and room label. Offline cache (and
-  /// tests): the row is stored locally with the catalog room name so no room
-  /// name is lost.
-  Future<void> addRegularScheduleInput(ClassInput input) async {
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      final room = getRoomById(input.roomId);
-      if (room == null) {
-        throw ApiException(
-          'Room ${input.roomId} is not in the catalog',
-          kind: ApiErrorKind.validation,
-        );
-      }
-      _regularSchedules.add(
-        RegularSchedule(
-          id: 'sched-${DateTime.now().microsecondsSinceEpoch}',
-          roomId: input.roomId,
-          roomName: room.name,
-          courseCode: input.courseCode,
-          courseName: input.courseName,
-          lecturerName: input.lecturerName,
-          classGroup: input.classGroup,
-          dayOfWeek: input.dayOfWeek,
-          startTime: input.startTime,
-          endTime: input.endTime,
-          semester: input.semester,
-          isActive: input.isActive,
-        ),
-      );
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    RegularSchedule? created;
-    try {
-      created = await _scheduleApi.createScheduleInput(input);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final list = await _scheduleApi.getSchedules();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final s in list) {
-        if (s.roomId == input.roomId &&
-            s.courseCode == input.courseCode &&
-            s.courseName == input.courseName &&
-            s.lecturerName == input.lecturerName &&
-            s.classGroup == input.classGroup &&
-            s.dayOfWeek == input.dayOfWeek &&
-            s.startTime == input.startTime &&
-            s.endTime == input.endTime &&
-            s.semester == input.semester &&
-            s.isActive == input.isActive) {
-          created = s;
-          break;
-        }
-      }
-      if (created == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _regularSchedules.add(created);
-    update();
-    _save();
-  }
+  Future<void> updateRegularSchedule(RegularSchedule schedule) =>
+      _schedules.updateRegularSchedule(schedule);
 
-  /// Memperbarui jadwal kuliah reguler setelah server mengonfirmasi.
-  Future<void> updateRegularSchedule(RegularSchedule schedule) async {
-    final index = _regularSchedules.indexWhere((s) => s.id == schedule.id);
-    if (index == -1) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _regularSchedules[index] = schedule;
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    RegularSchedule? saved;
-    try {
-      saved = await _scheduleApi.updateSchedule(schedule);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final list = await _scheduleApi.getSchedules();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final s in list) {
-        if (s.id == schedule.id && _sameScheduleFields(s, schedule)) {
-          saved = s;
-          break;
-        }
-      }
-      if (saved == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    final idx = _regularSchedules.indexWhere((s) => s.id == saved!.id);
-    if (idx == -1) return;
-    _regularSchedules[idx] = saved;
-    update();
-    _save();
-  }
+  Future<void> deleteRegularSchedule(String scheduleId) =>
+      _schedules.deleteRegularSchedule(scheduleId);
 
-  /// Menghapus jadwal kuliah reguler setelah server mengonfirmasi.
-  Future<void> deleteRegularSchedule(String scheduleId) async {
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _regularSchedules.removeWhere((s) => s.id == scheduleId);
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    try {
-      await _scheduleApi.deleteSchedule(scheduleId);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      if (error.kind != ApiErrorKind.notFound) {
-        final list = await _scheduleApi.getSchedules();
-        if (!SessionRepository.isCurrent(session)) return;
-        if (list.any((s) => s.id == scheduleId)) rethrow;
-      }
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _regularSchedules.removeWhere((s) => s.id == scheduleId);
-    update();
-    _save();
-  }
-
-  /// Mengubah status aktif/nonaktif jadwal setelah server mengonfirmasi.
-  ///
-  /// A lost response rereads the list and only applies the toggle when the
-  /// server shows the desired state; the toggle is never repeated blindly.
   Future<void> toggleRegularScheduleStatus(
     String scheduleId, {
     bool? isActive,
-  }) async {
-    final index = _regularSchedules.indexWhere((s) => s.id == scheduleId);
-    if (index == -1) return;
-    final current = _regularSchedules[index];
-    final desired = isActive ?? !current.isActive;
-    if (current.isActive == desired) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _regularSchedules[index] = current.copyWith(isActive: desired);
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    RegularSchedule? saved;
-    try {
-      saved = await _scheduleApi.toggleScheduleStatus(scheduleId);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final list = await _scheduleApi.getSchedules();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final s in list) {
-        if (s.id == scheduleId && s.isActive == desired) {
-          saved = s;
-          break;
-        }
-      }
-      if (saved == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    final idx = _regularSchedules.indexWhere((s) => s.id == scheduleId);
-    if (idx == -1) return;
-    _regularSchedules[idx] = saved;
-    update();
-    _save();
-  }
-
-  static bool _sameScheduleFields(RegularSchedule a, RegularSchedule b) =>
-      a.roomId == b.roomId &&
-      a.courseCode == b.courseCode &&
-      a.courseName == b.courseName &&
-      a.lecturerName == b.lecturerName &&
-      a.classGroup == b.classGroup &&
-      a.dayOfWeek == b.dayOfWeek &&
-      a.startTime == b.startTime &&
-      a.endTime == b.endTime &&
-      a.semester == b.semester &&
-      a.isActive == b.isActive;
+  }) => _schedules.toggleRegularScheduleStatus(scheduleId, isActive: isActive);
 
   // ==========================================
-  // BLACKOUT PERIOD METHODS
+  // BLACKOUT PERIOD METHODS (owned by ScheduleRepository)
   // ==========================================
 
   /// Mengambil periode blackout yang berlaku untuk ruangan tertentu
   /// (termasuk blackout global yang berlaku untuk seluruh ruangan)
-  List<BlackoutPeriod> getBlackoutsForRoom(String roomId) {
-    return _blackoutPeriods.where((bo) {
-      return bo.appliesToAllRooms || bo.roomId == roomId;
-    }).toList();
-  }
+  List<BlackoutPeriod> getBlackoutsForRoom(String roomId) =>
+      _schedules.getBlackoutsForRoom(roomId);
 
-  /// Menambah periode blackout baru setelah server mengonfirmasi.
-  Future<void> addBlackoutPeriod(BlackoutPeriod period) async {
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      return addBlackoutInput(ClosureInput.fromPeriod(period));
-    }
-    _blackoutPeriods.add(period);
-    update();
-    _save();
-  }
+  Future<void> addBlackoutPeriod(BlackoutPeriod period) =>
+      _schedules.addBlackoutPeriod(period);
 
-  /// ID-free closure create from a form draft.
-  ///
-  /// Remote: the server assigns the row ID and room label; civil dates travel
-  /// as `YYYY-MM-DD`. Offline cache (and tests): the row is stored locally
-  /// with the catalog room label (or the campus-wide label).
-  Future<void> addBlackoutInput(ClosureInput input) async {
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      final start = CampusTime.parseCivilDate(input.startDate);
-      final end = CampusTime.parseCivilDate(input.endDate);
-      if (start == null || end == null || end.isBefore(start)) {
-        throw ApiException(
-          'Closure dates must be valid YYYY-MM-DD and end not before start',
-          kind: ApiErrorKind.validation,
-        );
-      }
-      String roomName = 'Semua Ruangan';
-      if (!input.appliesToAllRooms) {
-        final room = getRoomById(input.roomId!);
-        if (room == null) {
-          throw ApiException(
-            'Room ${input.roomId} is not in the catalog',
-            kind: ApiErrorKind.validation,
-          );
-        }
-        roomName = room.name;
-      }
-      _blackoutPeriods.add(
-        BlackoutPeriod(
-          id: 'bo-${DateTime.now().microsecondsSinceEpoch}',
-          roomId: input.appliesToAllRooms ? null : input.roomId,
-          roomName: roomName,
-          title: input.title,
-          reason: input.reason,
-          startDate: start,
-          endDate: end,
-          isActive: input.isActive,
-          createdBy: input.createdBy,
-        ),
-      );
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    BlackoutPeriod? created;
-    try {
-      created = await _blackoutApi.createBlackoutInput(input);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final list = await _blackoutApi.getBlackouts();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final b in list) {
-        if (b.roomId == input.roomId &&
-            b.title == input.title &&
-            b.reason == input.reason &&
-            CampusTime.formatCivil(b.startDate) == input.startDate &&
-            CampusTime.formatCivil(b.endDate) == input.endDate &&
-            b.isActive == input.isActive &&
-            b.createdBy == input.createdBy) {
-          created = b;
-          break;
-        }
-      }
-      if (created == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _blackoutPeriods.add(created);
-    update();
-    _save();
-  }
+  Future<void> addBlackoutInput(ClosureInput input) =>
+      _schedules.addBlackoutInput(input);
 
-  /// Memperbarui periode blackout setelah server mengonfirmasi.
   Future<void> updateBlackoutPeriod(
     BlackoutPeriod period, {
     bool preserveScope = false,
-  }) async {
-    final index = _blackoutPeriods.indexWhere((b) => b.id == period.id);
-    if (index == -1) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _blackoutPeriods[index] = period;
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    BlackoutPeriod? saved;
-    try {
-      saved = await _blackoutApi.updateBlackout(
-        period,
-        preserveScope: preserveScope,
-      );
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final list = await _blackoutApi.getBlackouts();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final b in list) {
-        if (b.id == period.id && _sameClosureFields(b, period)) {
-          saved = b;
-          break;
-        }
-      }
-      if (saved == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    final idx = _blackoutPeriods.indexWhere((b) => b.id == saved!.id);
-    if (idx == -1) return;
-    _blackoutPeriods[idx] = saved;
-    update();
-    _save();
-  }
+  }) => _schedules.updateBlackoutPeriod(period, preserveScope: preserveScope);
 
-  /// Menghapus periode blackout setelah server mengonfirmasi.
-  Future<void> deleteBlackoutPeriod(String periodId) async {
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _blackoutPeriods.removeWhere((b) => b.id == periodId);
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    try {
-      await _blackoutApi.deleteBlackout(periodId);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      if (error.kind != ApiErrorKind.notFound) {
-        final list = await _blackoutApi.getBlackouts();
-        if (!SessionRepository.isCurrent(session)) return;
-        if (list.any((b) => b.id == periodId)) rethrow;
-      }
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    _blackoutPeriods.removeWhere((b) => b.id == periodId);
-    update();
-    _save();
-  }
+  Future<void> deleteBlackoutPeriod(String periodId) =>
+      _schedules.deleteBlackoutPeriod(periodId);
 
-  /// Mengubah status aktif/nonaktif periode blackout setelah konfirmasi.
-  Future<void> toggleBlackoutStatus(String periodId, {bool? isActive}) async {
-    final index = _blackoutPeriods.indexWhere((b) => b.id == periodId);
-    if (index == -1) return;
-    final current = _blackoutPeriods[index];
-    final desired = isActive ?? !current.isActive;
-    if (current.isActive == desired) return;
-    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
-      _blackoutPeriods[index] = current.copyWith(isActive: desired);
-      update();
-      _save();
-      return;
-    }
-    final session = SessionRepository.generation;
-    BlackoutPeriod? saved;
-    try {
-      saved = await _blackoutApi.toggleBlackoutStatus(periodId);
-    } on ApiException catch (error) {
-      if (_isWriteRefusal(error)) rethrow;
-      final list = await _blackoutApi.getBlackouts();
-      if (!SessionRepository.isCurrent(session)) return;
-      for (final b in list) {
-        if (b.id == periodId && b.isActive == desired) {
-          saved = b;
-          break;
-        }
-      }
-      if (saved == null) rethrow;
-    }
-    if (!SessionRepository.isCurrent(session)) return;
-    final idx = _blackoutPeriods.indexWhere((b) => b.id == periodId);
-    if (idx == -1) return;
-    _blackoutPeriods[idx] = saved;
-    update();
-    _save();
-  }
-
-  static bool _sameClosureFields(BlackoutPeriod a, BlackoutPeriod b) =>
-      a.roomId == b.roomId &&
-      a.title == b.title &&
-      a.reason == b.reason &&
-      CampusTime.formatCivil(a.startDate) ==
-          CampusTime.formatCivil(b.startDate) &&
-      CampusTime.formatCivil(a.endDate) == CampusTime.formatCivil(b.endDate) &&
-      a.isActive == b.isActive &&
-      a.createdBy == b.createdBy;
+  Future<void> toggleBlackoutStatus(String periodId, {bool? isActive}) =>
+      _schedules.toggleBlackoutStatus(periodId, isActive: isActive);
 
   // ==========================================
   // AVAILABILITY
@@ -860,7 +444,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
 
     // Bentrok jadwal kuliah reguler pada hari yang sama?
     final weekday = date.weekday; // 1 = Senin ... 7 = Minggu
-    final clashWithClass = _regularSchedules.any((s) {
+    final clashWithClass = _schedules.schedules.any((s) {
       if (s.roomId != roomId || !s.isActive) return false;
       if (s.dayOfWeek != weekday) return false;
       return overlaps(toMinutes(s.startTime), toMinutes(s.endTime));
