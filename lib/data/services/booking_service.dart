@@ -10,6 +10,7 @@ abstract class BookingApi {
     required String startTime,
     required String endTime,
     required String purpose,
+    String? idempotencyKey,
   });
   Future<Booking> approveBooking(String id);
   Future<Booking> rejectBooking(String id, String reason);
@@ -49,6 +50,11 @@ class BookingService implements BookingApi {
     );
   }
 
+  /// Creates a request; [idempotencyKey] makes a retry of the same draft safe.
+  ///
+  /// The key is an opaque client value scoped by the server to the
+  /// authenticated user: a same-key retry returns the original booking, and
+  /// different input under that key is refused with 409.
   @override
   Future<Booking> createBooking({
     required String roomId,
@@ -56,9 +62,11 @@ class BookingService implements BookingApi {
     required String startTime,
     required String endTime,
     required String purpose,
+    String? idempotencyKey,
   }) {
     final dateStr =
         '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final key = idempotencyKey?.trim();
     return withRefresh(
       () => transport.request<Booking>(
         'post',
@@ -70,6 +78,7 @@ class BookingService implements BookingApi {
           'endTime': endTime,
           'purpose': purpose,
         },
+        headers: {if (key != null && key.isNotEmpty) 'Idempotency-Key': key},
         parse: Booking.parseWire,
       ),
     );
@@ -155,12 +164,14 @@ class ApiClientBookingApi implements BookingApi, RemoteApi {
     required String startTime,
     required String endTime,
     required String purpose,
+    String? idempotencyKey,
   }) => _service.createBooking(
     roomId: roomId,
     date: date,
     startTime: startTime,
     endTime: endTime,
     purpose: purpose,
+    idempotencyKey: idempotencyKey,
   );
   @override
   Future<Booking> approveBooking(String id) => _service.approveBooking(id);

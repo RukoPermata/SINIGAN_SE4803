@@ -9,9 +9,10 @@ import '../../config/network/api_transport.dart';
 import '../../core/helper/date_time_utils.dart';
 import '../../feature/bookings/controllers/booking_history_controller.dart'
     show BookingHistoryRepository;
+import '../../feature/bookings/controllers/booking_submission_repository.dart';
 import '../../feature/bookings/data/models/booking.dart';
-import '../../feature/rooms/data/models/room.dart';
 import '../services/booking_service.dart';
+import '../services/submission_store.dart';
 import 'session_repository.dart';
 
 /// Event published after a confirmed booking change.
@@ -34,11 +35,21 @@ class BookingChange {
 /// cache (`sg_bookings`) and every mutation live here. Dependent projections
 /// (quota, occupancy, dashboard counts) subscribe with [watch] so a confirmed
 /// change invalidates them even while their screens are hidden.
+///
+/// It also owns the durable submission attempt: the exact submitted input and
+/// its opaque `Idempotency-Key` are persisted through [SubmissionStore] before
+/// the POST, so a timeout, an auth replay or a restart can retry the same
+/// request with the same key. Nothing is ever submitted in the background.
 class BookingRepository extends GetxController
-    implements BookingHistoryRepository {
-  BookingRepository({BookingApi? api}) : _apiOverride = api;
+    implements BookingHistoryRepository, BookingSubmissionRepository {
+  BookingRepository({BookingApi? api, SubmissionStore? submissions})
+    : _apiOverride = api,
+      _submissionStore = submissions;
 
   final BookingApi? _apiOverride;
+  final SubmissionStore? _submissionStore;
+
+  SubmissionStore get _submissions => _submissionStore ?? SubmissionStore();
 
   static BookingRepository? _instance;
 
@@ -179,6 +190,7 @@ class BookingRepository extends GetxController
     _bookings.clear();
     _confirmed = false;
     _failed = false;
+    _pending = null;
     update();
   }
 
@@ -276,38 +288,162 @@ class BookingRepository extends GetxController
   /// Submits a new request; only a confirmed server row becomes history.
   ///
   /// No unsent local booking exists: a refusal or lost reply propagates and
-  /// the form keeps its draft. Repeat creates on an ambiguous outcome are
-  /// blocked by the form until durable retry is wired.
+  /// the form keeps its draft. The exact input and its opaque key are
+  /// persisted before the POST, so an explicit retry ([sendSubmission]) or a
+  /// restart can send the same request with the same key.
   Future<Booking> submitBooking({
-    required Room room,
+    required String roomId,
     required DateTime date,
     required String startTime,
     required String endTime,
     required String purpose,
   }) async {
-    final session = SessionRepository.generation;
     if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
       throw ApiException(
         'A confirmed server session is required to submit a booking',
         kind: ApiErrorKind.offline,
       );
     }
-    final created = await _api.createBooking(
-      roomId: room.id,
-      date: date,
-      startTime: startTime,
-      endTime: endTime,
-      purpose: purpose,
+    final attempt = await beginSubmission(
+      SubmissionInput(
+        roomId: roomId,
+        date: CampusTime.formatCivil(date),
+        startTime: startTime,
+        endTime: endTime,
+        purpose: purpose.trim(),
+      ),
     );
-    if (!SessionRepository.isCurrent(session)) {
-      throw const SessionSuperseded();
-    }
-    _bookings.insert(0, created);
-    _publish(BookingChange(changed: created, createdId: created.id));
-    _save();
-    SessionRepository.instance.refreshProfile().catchError((_) {});
-    return created;
+    return sendSubmission(attempt);
   }
+
+  // ==========================================
+  // DURABLE SUBMISSION ATTEMPT
+  // ==========================================
+
+  PendingSubmission? _pending;
+
+  /// The unresolved attempt for the signed-in identity on this API host.
+  @override
+  PendingSubmission? get pendingSubmission {
+    final pending = _pending;
+    if (pending == null) return null;
+    if (!pending.belongsTo(
+      identity: _identity,
+      baseUrl: _submissions.baseUrl,
+    )) {
+      return null;
+    }
+    return pending;
+  }
+
+  /// The signed-in identity (NIM for a student, account identity for an admin).
+  String get _identity => SessionRepository.instance.displayIdentity;
+
+  /// Reads the durable attempt for the signed-in identity (app restart).
+  ///
+  /// A record written by another account or for another API host is never
+  /// adopted, so no foreign draft is ever read or sent.
+  @override
+  Future<PendingSubmission?> loadPendingSubmission() async {
+    final record = await _submissions.read(identity: _identity);
+    _pending = record;
+    update();
+    return record;
+  }
+
+  /// Persists an attempt before the POST.
+  ///
+  /// Re-submitting the identical draft reuses the pending key so a double tap
+  /// cannot create a second booking; any changed input is a new intentional
+  /// submission and gets a fresh key.
+  @override
+  Future<PendingSubmission> beginSubmission(SubmissionInput input) async {
+    final identity = _identity;
+    final current = await _submissions.read(identity: identity);
+    if (current != null && current.input.matches(input)) {
+      _pending = current;
+      update();
+      return current;
+    }
+    final record = await _submissions.begin(identity: identity, input: input);
+    _pending = record;
+    update();
+    return record;
+  }
+
+  /// Sends [attempt] with its original key and exact stored input.
+  ///
+  /// Clears the stored attempt only once it is resolved: a confirmed booking,
+  /// or a definite refusal (400/401/403/409) that committed nothing under the
+  /// key. A timeout, an outage or a malformed reply keeps the attempt so an
+  /// explicit retry reuses the same key.
+  @override
+  Future<Booking> sendSubmission(PendingSubmission attempt) async {
+    final session = SessionRepository.generation;
+    final date = attempt.civilDate;
+    if (date == null) {
+      await discardSubmission();
+      throw ApiException(
+        'The stored submission has an invalid date',
+        kind: ApiErrorKind.validation,
+      );
+    }
+    try {
+      final created = await _api.createBooking(
+        roomId: attempt.roomId,
+        date: date,
+        startTime: attempt.startTime,
+        endTime: attempt.endTime,
+        purpose: attempt.purpose,
+        idempotencyKey: attempt.key,
+      );
+      if (!SessionRepository.isCurrent(session)) {
+        throw const SessionSuperseded();
+      }
+      // A retry of a committed attempt returns the original row; never insert
+      // the same ID twice.
+      if (byId(created.id) == null) {
+        _bookings.insert(0, created);
+      }
+      await _submissions.clear(identity: attempt.identity, key: attempt.key);
+      if (pendingSubmission?.key == attempt.key) _pending = null;
+      _publish(BookingChange(changed: created, createdId: created.id));
+      _save();
+      SessionRepository.instance.refreshProfile().catchError((_) {});
+      return created;
+    } on ApiException catch (error) {
+      if (SessionRepository.isCurrent(session) && _isDefiniteRefusal(error)) {
+        // Nothing was committed under this key, so the attempt is resolved as
+        // a refusal and a later intentional submission gets a fresh key.
+        await _submissions.clear(identity: attempt.identity, key: attempt.key);
+        if (pendingSubmission?.key == attempt.key) _pending = null;
+        update();
+      }
+      rethrow;
+    }
+  }
+
+  /// Clears the stored attempt when the user abandons an unresolved draft.
+  @override
+  Future<void> discardSubmission() async {
+    final pending = _pending;
+    _pending = null;
+    update();
+    if (pending == null) return;
+    await _submissions.clear(identity: pending.identity, key: pending.key);
+  }
+
+  /// A refusal that proves the request committed nothing under its key.
+  ///
+  /// A timeout, an offline failure, a 5xx or a malformed reply is ambiguous
+  /// and keeps the attempt; only a validation, auth or conflict refusal is
+  /// definite (the server resolves a committed key match before any of these
+  /// checks, so a 400/401/403/409 can never describe an existing booking).
+  static bool _isDefiniteRefusal(ApiException error) =>
+      error.kind == ApiErrorKind.validation ||
+      error.kind == ApiErrorKind.authentication ||
+      error.kind == ApiErrorKind.forbidden ||
+      error.kind == ApiErrorKind.conflict;
 
   /// Approves a pending booking after the server confirms it.
   Future<void> approveBooking(String bookingId) async {

@@ -62,11 +62,16 @@ class ApiTransport {
   final Duration timeout;
 
   /// Authenticated request. [parse] receives the decoded success body.
+  ///
+  /// [headers] carries extra request headers, such as the `Idempotency-Key` of
+  /// a booking submission. The bearer credential always comes from the
+  /// captured session, so a caller can never override it.
   Future<T> request<T>(
     String method,
     String path, {
     Object? body,
     Map<String, dynamic>? query,
+    Map<String, String>? headers,
     required T Function(dynamic body) parse,
   }) {
     final token = session().accessToken;
@@ -77,6 +82,7 @@ class ApiTransport {
       query: query,
       headers: {
         'Accept': 'application/json',
+        ...?headers,
         if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
       },
       parse: parse,

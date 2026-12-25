@@ -467,7 +467,7 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     required String endTime,
     required String purpose,
   }) => _bookingRepository.submitBooking(
-    room: room,
+    roomId: room.id,
     date: date,
     startTime: startTime,
     endTime: endTime,
