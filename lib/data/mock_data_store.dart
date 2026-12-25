@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/network/api_transport.dart';
 import 'api_ports.dart';
 import '../feature/notifications/data/models/app_notification.dart';
+import '../feature/rooms/controllers/room_catalog_controller.dart';
 import '../feature/schedules/data/models/blackout_period.dart';
 import '../feature/bookings/data/models/booking.dart';
 import '../feature/schedules/data/models/regular_schedule.dart';
@@ -24,7 +26,7 @@ import 'services/schedule_service.dart';
 /// dan mem-persistensinya secara lokal melalui [SharedPreferences] dalam format JSON.
 /// Menggunakan [GetxController] agar perubahan data langsung reaktif tercermin pada
 /// seluruh layar aplikasi yang mendengarkan instance ini.
-class MockDataStore extends GetxController {
+class MockDataStore extends GetxController implements RoomCatalogRepository {
   MockDataStore._internal() {
     registerProductionServices();
     _roomRepository.onRoomsChanged = _save;
@@ -60,6 +62,9 @@ class MockDataStore extends GetxController {
     _blackoutPeriods = [];
     _notifications = [];
     _unreadNotificationCount = 0;
+    _failedReads.clear();
+    _roomsConfirmed = false;
+    _syncing = false;
     update();
   }
 
@@ -87,7 +92,7 @@ class MockDataStore extends GetxController {
   late List<BlackoutPeriod> _blackoutPeriods;
   List<AppNotification> _notifications = [];
   int _unreadNotificationCount = 0;
-  bool isSyncing = false;
+  bool _roomsConfirmed = false;
 
   // ==========================================
   // PERSISTENCE
@@ -120,6 +125,9 @@ class MockDataStore extends GetxController {
     _blackoutPeriods = [];
     _notifications = [];
     _unreadNotificationCount = 0;
+    _failedReads.clear();
+    _roomsConfirmed = false;
+    _syncing = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kRooms);
@@ -181,6 +189,7 @@ class MockDataStore extends GetxController {
   // ==========================================
 
   /// Daftar seluruh ruangan kampus (dimiliki oleh [RoomRepository]).
+  @override
   List<Room> get rooms => _roomRepository.rooms;
 
   /// Daftar seluruh permohonan peminjaman
@@ -218,6 +227,31 @@ class MockDataStore extends GetxController {
 
   bool get hasFailedReads => _failedReads.isNotEmpty;
 
+  /// True once a server read confirmed the room list (a disk cache alone is
+  /// unconfirmed and shown as stale until a read succeeds).
+  @override
+  bool get roomsConfirmed => _roomsConfirmed;
+
+  @override
+  bool get roomsFailed => _failedReads.contains(_readRooms);
+
+  @override
+  bool get isSyncing => _syncing;
+
+  bool _syncing = false;
+
+  @override
+  VoidCallback listen(VoidCallback listener) {
+    addListener(listener);
+    return () => removeListener(listener);
+  }
+
+  @override
+  Future<void> retry() {
+    if (_failedReads.isNotEmpty) return retryFailedReads();
+    return syncFromServer();
+  }
+
   /// Sinkronisasi seluruh data dari backend API jika sudah login ke server.
   ///
   /// Each resource loads independently, so one failed endpoint (for example
@@ -241,7 +275,7 @@ class MockDataStore extends GetxController {
 
   Future<void> _loadReads(List<String> targets, int session) async {
     final roomRevision = _roomRepository.revision;
-    isSyncing = true;
+    _syncing = true;
     update();
     Future<T?> read<T>(String key, Future<T> Function() call) async {
       try {
@@ -286,6 +320,7 @@ class MockDataStore extends GetxController {
     final staleList = _roomRepository.revision != roomRevision;
     if (roomsResult != null) {
       _roomRepository.replaceFromServer(roomsResult, since: roomRevision);
+      _roomsConfirmed = true;
     }
     if (schedules != null) {
       if (staleList) {
@@ -316,7 +351,7 @@ class MockDataStore extends GetxController {
     }
     await _persist(session: session);
     if (SessionRepository.isCurrent(session)) {
-      isSyncing = false;
+      _syncing = false;
       update();
     }
   }

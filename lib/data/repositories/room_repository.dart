@@ -22,7 +22,9 @@ class RoomChange {
 /// Dependent owners (e.g. schedule filters) subscribe with [watch] to reconcile
 /// when a room is deleted or changed.
 class RoomRepository extends GetxController {
-  RoomRepository._internal();
+  RoomRepository({RoomApi? api}) : _apiOverride = api;
+
+  final RoomApi? _apiOverride;
 
   static RoomRepository? _instance;
 
@@ -30,7 +32,7 @@ class RoomRepository extends GetxController {
     if (Get.isRegistered<RoomRepository>()) {
       return Get.find<RoomRepository>();
     }
-    final repository = _instance ??= RoomRepository._internal();
+    final repository = _instance ??= RoomRepository();
     Get.put<RoomRepository>(repository, permanent: true);
     return repository;
   }
@@ -46,7 +48,7 @@ class RoomRepository extends GetxController {
   /// Bumped on every confirmed mutation so stale server lists can be merged.
   int revision = 0;
 
-  RoomApi get _api => Get.find<RoomApi>();
+  RoomApi get _api => _apiOverride ?? Get.find<RoomApi>();
 
   /// True on the network adapter; fakes run fully offline.
   bool get _remote => _api is RemoteApi;

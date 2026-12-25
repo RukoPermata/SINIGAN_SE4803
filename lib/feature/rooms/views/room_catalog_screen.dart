@@ -3,8 +3,9 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../data/mock_data_store.dart';
-import 'widgets/room_card.dart';
+import '../data/models/room.dart';
 import '../controllers/room_catalog_controller.dart';
+import 'widgets/room_card.dart';
 import 'room_detail_screen.dart';
 
 /// Katalog & pencarian ruangan kampus untuk mahasiswa (FR-03).
@@ -13,7 +14,10 @@ import 'room_detail_screen.dart';
 ///
 /// Semua penyaringan ada di [RoomCatalogController]; layar ini hanya merender.
 class RoomCatalogScreen extends StatefulWidget {
-  const RoomCatalogScreen({super.key});
+  const RoomCatalogScreen({super.key, this.viewModel});
+
+  /// Injected route-local model; defaults to the production binding.
+  final RoomCatalogController? viewModel;
 
   @override
   State<RoomCatalogScreen> createState() => _RoomCatalogScreenState();
@@ -21,32 +25,33 @@ class RoomCatalogScreen extends StatefulWidget {
 
 class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
   late final RoomCatalogController _controller;
+  late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
-    _controller = RoomCatalogController();
+    _ownsController = widget.viewModel == null;
+    _controller =
+        widget.viewModel ?? RoomCatalogController(MockDataStore.instance);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (_ownsController) _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<MockDataStore>(
-      init: MockDataStore.instance,
-      builder: (_) => GetBuilder<RoomCatalogController>(
-        init: _controller,
-        builder: (controller) => _buildBody(controller),
-      ),
+    return GetBuilder<RoomCatalogController>(
+      init: _controller,
+      builder: (controller) => _buildBody(controller),
     );
   }
 
   Widget _buildBody(RoomCatalogController controller) {
     final rooms = controller.rooms;
+    final state = controller.state;
 
     return Scaffold(
       appBar: AppBar(
@@ -61,38 +66,194 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
             child: _buildSearchBar(controller),
           ),
           _buildFloorFilters(controller),
+          _buildStatusFilters(controller),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: _buildCapacityDropdown(controller),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          if (controller.refreshFailed)
+            _buildRefreshFailed(controller)
+          else if (state == RoomCatalogState.stale)
+            _buildStale(controller)
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+              child: Text(
+                '${rooms.length} rooms found',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          Expanded(child: _buildList(controller, state, rooms)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildList(
+    RoomCatalogController controller,
+    RoomCatalogState state,
+    List<Room> rooms,
+  ) {
+    switch (state) {
+      case RoomCatalogState.loading:
+        return const Center(child: CircularProgressIndicator());
+      case RoomCatalogState.failed:
+        return _buildMessage(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could Not Load Rooms',
+          message: 'Check your connection and try again.',
+          actionLabel: 'Retry',
+          onAction: controller.retry,
+        );
+      case RoomCatalogState.stale:
+        if (controller.allRooms.isNotEmpty) return _buildRoomList(rooms);
+        return _buildMessage(
+          icon: Icons.sync_problem_outlined,
+          title: 'Rooms May Be Out of Date',
+          message: 'Refresh to confirm the latest rooms.',
+          actionLabel: 'Refresh',
+          onAction: controller.retry,
+        );
+      case RoomCatalogState.empty:
+        return _buildMessage(
+          icon: Icons.meeting_room_outlined,
+          title: 'No Rooms Yet',
+          message: 'The catalog is empty. Refresh to check again.',
+          actionLabel: 'Refresh',
+          onAction: controller.retry,
+        );
+      case RoomCatalogState.noMatches:
+        return _buildMessage(
+          icon: Icons.search_off_outlined,
+          title: 'No Rooms Found',
+          message: 'Try a different keyword or filter.',
+          actionLabel: 'Reset Search',
+          onAction: controller.resetFilters,
+        );
+      case RoomCatalogState.ready:
+        return _buildRoomList(rooms);
+    }
+  }
+
+  Widget _buildRoomList(List<Room> rooms) {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      itemCount: rooms.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final room = rooms[index];
+        return RoomCard(
+          room: room,
+          onTap: () => Get.to(() => RoomDetailScreen(room: room)),
+        );
+      },
+    );
+  }
+
+  Widget _buildRefreshFailed(RoomCatalogController controller) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          const Expanded(
             child: Text(
-              '${rooms.length} rooms found',
+              'Refresh failed. Showing last confirmed rooms.',
+              style: TextStyle(fontSize: 12, color: AppColors.error),
+            ),
+          ),
+          TextButton(onPressed: controller.retry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStale(RoomCatalogController controller) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Showing saved rooms; not confirmed yet.',
+              style: TextStyle(fontSize: 12, color: AppColors.warning),
+            ),
+          ),
+          TextButton(onPressed: controller.retry, child: const Text('Refresh')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessage({
+    required IconData icon,
+    required String title,
+    required String message,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 56, color: AppColors.textSecondary),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 12,
                 color: AppColors.textSecondary,
               ),
             ),
-          ),
-          Expanded(
-            child: rooms.isEmpty
-                ? _buildEmpty(controller)
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    itemCount: rooms.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final room = rooms[index];
-                      return RoomCard(
-                        room: room,
-                        onTap: () => Get.to(() => RoomDetailScreen(room: room)),
-                      );
-                    },
-                  ),
-          ),
+            const SizedBox(height: 16),
+            ElevatedButton(onPressed: onAction, child: Text(actionLabel)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusFilters(RoomCatalogController controller) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          for (final status in RoomCatalogController.statusOptions) ...[
+            _buildStatusChip(controller, status),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildStatusChip(RoomCatalogController controller, String status) {
+    final selected = controller.statusFilter == status;
+    return ChoiceChip(
+      label: Text(status),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: AppColors.primary,
+      backgroundColor: Colors.white,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: selected ? Colors.white : AppColors.textSecondary,
+      ),
+      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      onSelected: (_) => controller.setStatusFilter(status),
     );
   }
 
@@ -183,40 +344,6 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
               )
               .toList(),
           onChanged: (value) => controller.setMinCapacity(value ?? 0),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmpty(RoomCatalogController controller) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.search_off_outlined,
-              size: 56,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'No Rooms Found',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Try a different keyword or filter.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: controller.resetFilters,
-              child: const Text('Reset Search'),
-            ),
-          ],
         ),
       ),
     );
