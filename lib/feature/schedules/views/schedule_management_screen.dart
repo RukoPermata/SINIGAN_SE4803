@@ -14,7 +14,6 @@ import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
-import '../../../data/mock_data_store.dart';
 import '../data/models/blackout_period.dart';
 import '../data/models/regular_schedule.dart';
 import '../../rooms/data/models/room.dart';
@@ -22,13 +21,11 @@ import '../../rooms/data/models/room.dart';
 /// Layar Pengelolaan Jadwal Perkuliahan Reguler (FR-11)
 /// dan Pemblokiran Tanggal Nonaktif / Blackout Dates (FR-12).
 
-/// ViewModel for [ScheduleManagementScreen] (FR-11).
-///
-/// Owns the regular-schedule day/room filters and the blackout status filter
-/// plus the derived lists. Writes still go through [MockDataStore].
-
 class ScheduleManagementScreen extends StatefulWidget {
-  const ScheduleManagementScreen({super.key});
+  const ScheduleManagementScreen({super.key, this.viewModel});
+
+  /// Injected route-local model; defaults to the production binding.
+  final ScheduleManagementController? viewModel;
 
   @override
   State<ScheduleManagementScreen> createState() =>
@@ -42,11 +39,13 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   late TabController _tabController;
 
   late final ScheduleManagementController _controller;
+  late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
-    _controller = ScheduleBinding.managementController();
+    _ownsController = widget.viewModel == null;
+    _controller = widget.viewModel ?? ScheduleBinding.managementController();
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
@@ -58,8 +57,10 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   @override
   void dispose() {
     _tabController.dispose();
-    _controller.onClose();
-    _controller.dispose();
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
     super.dispose();
   }
 
@@ -67,6 +68,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   Widget build(BuildContext context) {
     return GetBuilder<ScheduleManagementController>(
       init: _controller,
+      global: false,
       builder: (controller) {
         final regularSchedules = controller.regularSchedules;
         final blackoutPeriods = controller.blackoutPeriods;
@@ -311,6 +313,13 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             ],
           ),
         ),
+
+        if (controller.schedulesFailed)
+          _buildFailureBanner(
+            message:
+                'Could not refresh class schedules. Showing saved classes.',
+            onRetry: controller.retrySchedules,
+          ),
 
         // List Jadwal
         Expanded(
@@ -660,6 +669,12 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
           ),
         ),
 
+        if (controller.blackoutsFailed)
+          _buildFailureBanner(
+            message: 'Could not refresh date blocks. Showing saved closures.',
+            onRetry: controller.retryBlackouts,
+          ),
+
         // List Blackout
         Expanded(
           child: filteredBlackouts.isEmpty
@@ -684,6 +699,26 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildFailureBanner({
+    required String message,
+    required VoidCallback onRetry,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(fontSize: 12, color: AppColors.error),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
     );
   }
 

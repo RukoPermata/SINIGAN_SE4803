@@ -83,6 +83,12 @@ class ScheduleManagementController extends GetxController {
   List<BlackoutPeriod> get blackoutPeriods => _schedules.blackouts;
   List<Room> get rooms => _roomRepository.rooms;
 
+  bool get schedulesFailed => _schedules.schedulesFailed;
+  bool get blackoutsFailed => _schedules.blackoutsFailed;
+
+  Future<void> retrySchedules() => _schedules.refreshSchedules();
+  Future<void> retryBlackouts() => _schedules.refreshBlackouts();
+
   /// Toggle, delete and create commands; screens await confirmation from here.
   Future<void> toggleScheduleStatus(String id, {bool? isActive}) =>
       _schedules.toggleRegularScheduleStatus(id, isActive: isActive);
