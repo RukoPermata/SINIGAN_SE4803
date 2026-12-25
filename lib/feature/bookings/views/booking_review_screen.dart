@@ -8,6 +8,7 @@ import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
 import '../../../data/mock_data_store.dart';
+import '../../../data/repositories/session_repository.dart';
 import '../data/models/booking.dart';
 
 /// Admin dapat:
@@ -27,10 +28,16 @@ class BookingReviewScreen extends StatefulWidget {
 class _BookingReviewScreenState extends State<BookingReviewScreen> {
   final MockDataStore _dataStore = MockDataStore.instance;
 
+  /// Set while an approve/reject write is awaiting confirmation, so a repeat
+  /// tap cannot issue a second decision.
+  bool _deciding = false;
+
+  /// The booking as last confirmed; a confirmed decision replaces the route's
+  /// snapshot so the screen reflects the server row.
+  late Booking _booking = widget.booking;
+
   /// Mengecek apakah booking masih bisa diproses.
-  bool get _isPending {
-    return widget.booking.status == BookingStatus.pending;
-  }
+  bool get _isPending => _booking.status == BookingStatus.pending;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +55,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             _buildBookingSection(),
             const SizedBox(height: 16),
             _buildPurposeSection(),
-            if (widget.booking.rejectionReason != null) ...[
+            if (_booking.rejectionReason != null) ...[
               const SizedBox(height: 16),
               _buildRejectionReasonSection(),
             ],
@@ -82,8 +89,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             child: Text('Request Status', style: AppTextStyles.cardTitle),
           ),
           StatusBadge(
-            status: widget.booking.status.value,
-            customLabel: widget.booking.status.label,
+            status: _booking.status.value,
+            customLabel: _booking.status.label,
           ),
         ],
       ),
@@ -96,8 +103,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       title: 'Applicant Information',
       icon: Icons.person_outline,
       children: [
-        _DetailRow(label: 'Name', value: widget.booking.userName),
-        _DetailRow(label: 'Student ID', value: widget.booking.userNim),
+        _DetailRow(label: 'Name', value: _booking.userName),
+        _DetailRow(label: 'Student ID', value: _booking.userNim),
       ],
     );
   }
@@ -108,15 +115,15 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       title: 'Booking Information',
       icon: Icons.meeting_room_outlined,
       children: [
-        _DetailRow(label: 'Room', value: widget.booking.roomName),
-        _DetailRow(label: 'Building', value: widget.booking.building),
+        _DetailRow(label: 'Room', value: _booking.roomName),
+        _DetailRow(label: 'Building', value: _booking.building),
         _DetailRow(
           label: 'Date',
-          value: DateTimeUtils.formatDateLong(widget.booking.date),
+          value: DateTimeUtils.formatDateLong(_booking.date),
         ),
         _DetailRow(
           label: 'Time',
-          value: '${widget.booking.startTime} - ${widget.booking.endTime}',
+          value: '${_booking.startTime} - ${_booking.endTime}',
         ),
       ],
     );
@@ -127,7 +134,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     return _ReviewSection(
       title: 'Purpose',
       icon: Icons.description_outlined,
-      children: [Text(widget.booking.purpose, style: AppTextStyles.body)],
+      children: [Text(_booking.purpose, style: AppTextStyles.body)],
     );
   }
 
@@ -138,7 +145,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       icon: Icons.info_outline,
       children: [
         Text(
-          widget.booking.rejectionReason!,
+          _booking.rejectionReason!,
           style: AppTextStyles.body.copyWith(color: AppColors.error),
         ),
       ],
@@ -170,7 +177,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: _approveBooking,
+            onPressed: _deciding ? null : _approveBooking,
             icon: const Icon(Icons.check),
             label: const Text('Approve Request'),
           ),
@@ -179,7 +186,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: _rejectBooking,
+            onPressed: _deciding ? null : _rejectBooking,
             icon: const Icon(Icons.close),
             label: const Text('Reject Request'),
             style: OutlinedButton.styleFrom(
@@ -235,20 +242,37 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       },
     );
 
-    if (shouldApprove != true) {
+    if (shouldApprove != true || _deciding) {
       return;
     }
 
-    _dataStore.approveBooking(widget.booking.id);
-
-    if (!mounted) {
+    final session = SessionRepository.generation;
+    setState(() => _deciding = true);
+    try {
+      await _dataStore.approveBooking(_booking.id);
+    } catch (error) {
+      if (!mounted || !SessionRepository.isCurrent(session)) return;
+      setState(() => _deciding = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not approve: $error'),
+          backgroundColor: AppColors.error,
+        ),
+      );
       return;
     }
-
+    // A completion from a superseded session must not surface as success.
+    if (!mounted || !SessionRepository.isCurrent(session)) return;
+    final confirmed = _dataStore.bookings
+        .where((b) => b.id == _booking.id)
+        .firstOrNull;
+    setState(() {
+      if (confirmed != null) _booking = confirmed;
+      _deciding = false;
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Request approved successfully.')),
     );
-
     Navigator.pop(context, true);
   }
 
@@ -259,20 +283,36 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       builder: (dialogContext) => const _RejectReasonDialog(),
     );
 
-    if (reason == null || reason.isEmpty) {
+    if (reason == null || reason.isEmpty || _deciding) {
       return;
     }
 
-    _dataStore.rejectBooking(widget.booking.id, reason);
-
-    if (!mounted) {
+    final session = SessionRepository.generation;
+    setState(() => _deciding = true);
+    try {
+      await _dataStore.rejectBooking(_booking.id, reason);
+    } catch (error) {
+      if (!mounted || !SessionRepository.isCurrent(session)) return;
+      setState(() => _deciding = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not reject: $error'),
+          backgroundColor: AppColors.error,
+        ),
+      );
       return;
     }
-
+    if (!mounted || !SessionRepository.isCurrent(session)) return;
+    final confirmed = _dataStore.bookings
+        .where((b) => b.id == _booking.id)
+        .firstOrNull;
+    setState(() {
+      if (confirmed != null) _booking = confirmed;
+      _deciding = false;
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Request rejected successfully.')),
     );
-
     Navigator.pop(context, true);
   }
 }

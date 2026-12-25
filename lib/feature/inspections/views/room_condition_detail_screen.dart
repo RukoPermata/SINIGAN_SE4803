@@ -40,10 +40,21 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
         isApproved ? 'verified' : 'flagged',
         notes: message,
       );
-    } finally {
-      if (mounted && SessionRepository.isCurrent(session)) {
-        setState(() => _submitting = false);
-      }
+    } catch (error) {
+      // A refused or ambiguous inspection keeps the screen open and reports
+      // the failure; no success is announced and nothing is dismissed.
+      if (!mounted || !SessionRepository.isCurrent(session)) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not record inspection: $error'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+    if (mounted && SessionRepository.isCurrent(session)) {
+      setState(() => _submitting = false);
     }
 
     // Discard the completion if the screen unmounted or the session changed.

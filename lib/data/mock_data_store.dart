@@ -524,78 +524,164 @@ class MockDataStore extends GetxController implements RoomCatalogRepository {
     return localBooking;
   }
 
-  /// Menyetujui permohonan peminjaman (dipanggil saat admin approve)
-  void approveBooking(String bookingId) {
-    final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index != -1) {
-      final current = _bookings[index];
-      _bookings[index] = current.copyWith(
-        status: BookingStatus.approved,
-        rejectionReason: null,
-      );
-      update();
-      _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _bookingApi.approveBooking(bookingId).catchError((_) => current);
-      }
-    }
+  /// Replaces the confirmed booking row by ID, including nulls.
+  ///
+  /// A confirmed server row is authoritative: every field (including a
+  /// cleared rejection reason, photo or inspection note) replaces the local
+  /// copy, so a decision can never leave a stale field behind.
+  void _replaceBookingById(Booking updated) {
+    final index = _bookings.indexWhere((b) => b.id == updated.id);
+    if (index == -1) return;
+    _bookings[index] = updated;
+    update();
+    _save();
   }
 
-  /// Menolak permohonan peminjaman dengan alasan wajib (dipanggil saat admin reject)
-  void rejectBooking(String bookingId, String reason) {
+  /// Menyetujui permohonan peminjaman setelah server mengonfirmasi.
+  ///
+  /// Awaits the confirmed outcome: a refused approval rethrows and keeps the
+  /// row pending, and a lost reply is reconciled by rereading the booking by
+  /// ID rather than assuming success.
+  Future<void> approveBooking(String bookingId) async {
     final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index != -1) {
-      final current = _bookings[index];
-      final cleanReason = reason.trim().isEmpty
-          ? 'Tidak memenuhi ketentuan'
-          : reason.trim();
-      _bookings[index] = current.copyWith(
-        status: BookingStatus.rejected,
-        rejectionReason: cleanReason,
+    if (index == -1) return;
+    final current = _bookings[index];
+    if (current.status != BookingStatus.pending) return;
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _replaceBookingById(
+        current.copyWith(status: BookingStatus.approved, rejectionReason: null),
       );
-      update();
-      _save();
-      if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-        _bookingApi
-            .rejectBooking(bookingId, cleanReason)
-            .catchError((_) => current);
+      return;
+    }
+    final session = SessionRepository.generation;
+    Booking? saved;
+    try {
+      saved = await _bookingApi.approveBooking(bookingId);
+    } on SessionSuperseded {
+      return;
+    } on ApiException catch (error) {
+      if (_isBookingWriteRefusal(error)) rethrow;
+      // Reply lost: reread the authoritative row by ID.
+      saved = await _reconcileBooking(bookingId, session);
+      if (saved == null) rethrow;
+      if (saved.status != BookingStatus.approved) {
+        throw ApiException(
+          'Booking $bookingId was not approved',
+          kind: ApiErrorKind.conflict,
+        );
       }
     }
+    if (!SessionRepository.isCurrent(session)) return;
+    _replaceBookingById(saved);
   }
 
-  /// Menyimpan hasil inspeksi kondisi ruangan oleh admin
+  /// Menolak permohonan peminjaman dengan alasan wajib setelah konfirmasi.
+  Future<void> rejectBooking(String bookingId, String reason) async {
+    final index = _bookings.indexWhere((b) => b.id == bookingId);
+    if (index == -1) return;
+    final current = _bookings[index];
+    if (current.status != BookingStatus.pending) return;
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) {
+      throw ApiException(
+        'A rejection reason is required',
+        kind: ApiErrorKind.validation,
+      );
+    }
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _replaceBookingById(
+        current.copyWith(
+          status: BookingStatus.rejected,
+          rejectionReason: cleanReason,
+        ),
+      );
+      return;
+    }
+    final session = SessionRepository.generation;
+    Booking? saved;
+    try {
+      saved = await _bookingApi.rejectBooking(bookingId, cleanReason);
+    } on SessionSuperseded {
+      return;
+    } on ApiException catch (error) {
+      if (_isBookingWriteRefusal(error)) rethrow;
+      saved = await _reconcileBooking(bookingId, session);
+      if (saved == null) rethrow;
+      if (saved.status != BookingStatus.rejected ||
+          saved.rejectionReason != cleanReason) {
+        throw ApiException(
+          'Booking $bookingId was not rejected as requested',
+          kind: ApiErrorKind.conflict,
+        );
+      }
+    }
+    if (!SessionRepository.isCurrent(session)) return;
+    _replaceBookingById(saved);
+  }
+
+  /// Menyimpan hasil inspeksi kondisi ruangan oleh admin setelah konfirmasi.
+  ///
+  /// Awaits the confirmed row: a refusal rethrows and leaves the previous
+  /// inspection untouched, and a lost reply is reconciled by rereading by ID.
   Future<void> inspectBooking(
     String bookingId,
     String inspectionStatus, {
     String? notes,
   }) async {
-    final session = SessionRepository.generation;
     final index = _bookings.indexWhere((b) => b.id == bookingId);
-    if (index != -1) {
-      _bookings[index] = _bookings[index].copyWith(
+    if (index == -1) return;
+    if (!(SessionRepository.instance.isAuthenticatedWithServer && _remote)) {
+      _replaceBookingById(
+        _bookings[index].copyWith(
+          inspectionStatus: inspectionStatus,
+          inspectionNotes: notes,
+        ),
+      );
+      return;
+    }
+    final session = SessionRepository.generation;
+    Booking? saved;
+    try {
+      saved = await _bookingApi.inspectBooking(
+        bookingId,
         inspectionStatus: inspectionStatus,
         inspectionNotes: notes,
       );
-      update();
-      _save();
-    }
-    if (SessionRepository.instance.isAuthenticatedWithServer && _remote) {
-      try {
-        final updated = await _bookingApi.inspectBooking(
-          bookingId,
-          inspectionStatus: inspectionStatus,
-          inspectionNotes: notes,
+    } on SessionSuperseded {
+      return;
+    } on ApiException catch (error) {
+      if (_isBookingWriteRefusal(error)) rethrow;
+      saved = await _reconcileBooking(bookingId, session);
+      if (saved == null) rethrow;
+      if (saved.inspectionStatus != inspectionStatus) {
+        throw ApiException(
+          'Inspection for $bookingId was not recorded',
+          kind: ApiErrorKind.conflict,
         );
-        if (!SessionRepository.isCurrent(session)) return;
-        final idx = _bookings.indexWhere((b) => b.id == bookingId);
-        if (idx != -1) {
-          _bookings[idx] = updated;
-          update();
-          _save();
-        }
-      } catch (_) {}
+      }
     }
+    if (!SessionRepository.isCurrent(session)) return;
+    _replaceBookingById(saved);
   }
+
+  /// Rereads one booking by ID after a lost response; null when gone or the
+  /// session changed.
+  Future<Booking?> _reconcileBooking(String bookingId, int session) async {
+    try {
+      final rows = await _bookingApi.getBookings();
+      if (!SessionRepository.isCurrent(session)) return null;
+      for (final row in rows) {
+        if (row.id == bookingId) return row;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static bool _isBookingWriteRefusal(ApiException error) =>
+      error.kind == ApiErrorKind.conflict ||
+      error.kind == ApiErrorKind.validation ||
+      error.kind == ApiErrorKind.authentication ||
+      error.kind == ApiErrorKind.forbidden;
 
   Future<void> markNotificationRead(String id) async {
     final idx = _notifications.indexWhere((n) => n.id == id);
