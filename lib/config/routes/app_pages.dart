@@ -20,10 +20,7 @@ class AppPages {
       name: AppRoutes.register,
       page: () => RegisterScreen(viewModel: AuthBinding.registerController()),
     ),
-    GetPage(
-      name: AppRoutes.studentHome,
-      page: () => const StudentHomeScreen(),
-    ),
+    GetPage(name: AppRoutes.studentHome, page: () => const StudentHomeScreen()),
     GetPage(
       name: AppRoutes.adminDashboard,
       page: () => const AdminDashboardScreen(),

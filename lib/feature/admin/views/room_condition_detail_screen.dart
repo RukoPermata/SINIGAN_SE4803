@@ -77,9 +77,7 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
         : '-';
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Inspection ${booking.roomName}'),
-      ),
+      appBar: AppBar(title: Text('Inspection ${booking.roomName}')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -133,7 +131,10 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.lavender,
                   borderRadius: BorderRadius.circular(8),
@@ -152,12 +153,18 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
           const SizedBox(height: 8),
           Text(
             'Requester: ${booking.userName} (${booking.userNim})',
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             'Schedule: ${DateTimeUtils.formatDate(booking.date)} • ${booking.startTime} - ${booking.endTime}',
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -234,11 +241,17 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -290,7 +303,8 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
       String badgeLabel,
       String summaryText,
       String noteText,
-    }) evaluation,
+    })
+    evaluation,
   }) {
     return Container(
       padding: const EdgeInsets.all(16),

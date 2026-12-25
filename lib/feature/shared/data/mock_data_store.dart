@@ -368,7 +368,9 @@ class MockDataStore extends GetxController {
       update();
       _save();
       if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-        _scheduleApi.toggleScheduleStatus(scheduleId).catchError((_) => current);
+        _scheduleApi
+            .toggleScheduleStatus(scheduleId)
+            .catchError((_) => current);
       }
     }
   }
@@ -592,7 +594,9 @@ class MockDataStore extends GetxController {
       update();
       _save();
       if (AuthStore.instance.isAuthenticatedWithServer && _remote) {
-        _bookingApi.rejectBooking(bookingId, cleanReason).catchError((_) => current);
+        _bookingApi
+            .rejectBooking(bookingId, cleanReason)
+            .catchError((_) => current);
       }
     }
   }
