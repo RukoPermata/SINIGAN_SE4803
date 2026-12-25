@@ -147,7 +147,7 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
         final room = rooms[index];
         return RoomCard(
           room: room,
-          onTap: () => Get.to(() => RoomDetailScreen(room: room)),
+          onTap: () => Get.to(() => RoomDetailScreen(roomId: room.id)),
         );
       },
     );

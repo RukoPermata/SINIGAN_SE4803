@@ -85,8 +85,9 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
                               onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) =>
-                                      RoomDetailScreen(room: rooms[index]),
+                                  builder: (_) => RoomDetailScreen(
+                                    roomId: rooms[index].id,
+                                  ),
                                 ),
                               ),
                               child: _buildRoomCard(rooms[index]),

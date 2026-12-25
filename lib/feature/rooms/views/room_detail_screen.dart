@@ -3,71 +3,195 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../core/resource/widgets/status_badge.dart';
-import '../../../data/mock_data_store.dart';
 import '../../schedules/data/models/regular_schedule.dart';
+import '../controllers/room_detail_view_model.dart';
 import '../data/models/room.dart';
+import '../bindings/room_binding.dart';
 import '../../bookings/views/booking_form_screen.dart';
 import 'room_calendar_screen.dart';
 
 /// Detail ruangan & denah lokasi untuk mahasiswa (FR-04, FR-05).
-class RoomDetailScreen extends StatelessWidget {
-  const RoomDetailScreen({super.key, required this.room});
+///
+/// The route passes only a [roomId]. The current room and today's active WIB
+/// weekday classes are resolved through [RoomDetailViewModel] from the
+/// confirmed repositories, so a stale snapshot can never enable booking.
+class RoomDetailScreen extends StatefulWidget {
+  const RoomDetailScreen({super.key, required this.roomId, this.viewModel});
 
-  final Room room;
+  final String roomId;
+
+  /// Injected route-local model; defaults to the production binding.
+  final RoomDetailViewModel? viewModel;
+
+  @override
+  State<RoomDetailScreen> createState() => _RoomDetailScreenState();
+}
+
+class _RoomDetailScreenState extends State<RoomDetailScreen> {
+  late final RoomDetailViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel =
+        widget.viewModel ?? RoomBinding.detailViewModel(roomId: widget.roomId);
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.onClose();
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<MockDataStore>(
-      init: MockDataStore.instance,
-      builder: (store) {
-        final current = store.getRoomById(room.id) ?? room;
-        final todaySchedules =
-            store
-                .getSchedulesByRoomId(current.id)
-                .where(
-                  (s) => s.isActive && s.dayOfWeek == DateTime.now().weekday,
-                )
-                .toList()
-              ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    return GetBuilder<RoomDetailViewModel>(
+      key: ObjectKey(_viewModel),
+      init: _viewModel,
+      global: false,
+      builder: (viewModel) => _buildBody(viewModel),
+    );
+  }
 
-        return Scaffold(
-          appBar: AppBar(title: Text(current.name)),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+  Widget _buildBody(RoomDetailViewModel viewModel) {
+    final state = viewModel.state;
+    final current = viewModel.room;
+
+    if (state == RoomDetailState.loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (state == RoomDetailState.failed) {
+      return _buildMessage(
+        title: 'Could Not Load Room',
+        message: 'Check your connection and try again.',
+        actionLabel: 'Retry',
+        onAction: viewModel.reload,
+      );
+    }
+    if (state == RoomDetailState.missing) {
+      return _buildMessage(
+        title: 'Room Unavailable',
+        message: 'This room is no longer in the catalog.',
+        actionLabel: 'Back',
+        onAction: () => Navigator.of(context).maybePop(),
+      );
+    }
+    if (current == null) {
+      return _buildMessage(
+        title: 'Room Not Confirmed Yet',
+        message: 'Refresh to confirm the latest room details.',
+        actionLabel: 'Refresh',
+        onAction: viewModel.reload,
+      );
+    }
+
+    final room = current;
+    final todaySchedules = viewModel.todayClasses;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(room.name)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          if (viewModel.state == RoomDetailState.stale) _staleBanner(viewModel),
+          _buildHero(room),
+          const SizedBox(height: 16),
+          _buildSummary(room),
+          const SizedBox(height: 22),
+          _sectionTitle('Facilities'),
+          const SizedBox(height: 10),
+          _buildFacilities(room),
+          const SizedBox(height: 22),
+          _sectionTitle('Description'),
+          const SizedBox(height: 8),
+          Text(
+            room.description.isEmpty
+                ? 'No description available for this room.'
+                : room.description,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.6,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 22),
+          _sectionTitle('Location Map'),
+          const SizedBox(height: 10),
+          _buildDenah(room),
+          const SizedBox(height: 22),
+          _sectionTitle('Today\'s Class Schedule'),
+          const SizedBox(height: 10),
+          _buildTodaySchedule(todaySchedules),
+        ],
+      ),
+      bottomNavigationBar: _buildActionBar(viewModel, room),
+    );
+  }
+
+  Widget _staleBanner(RoomDetailViewModel viewModel) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Showing saved room; not confirmed yet.',
+              style: TextStyle(fontSize: 12, color: AppColors.warning),
+            ),
+          ),
+          TextButton(onPressed: viewModel.reload, child: const Text('Refresh')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessage({
+    required String title,
+    required String message,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Room Detail')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _buildHero(current),
-              const SizedBox(height: 16),
-              _buildSummary(current),
-              const SizedBox(height: 22),
-              _sectionTitle('Facilities'),
-              const SizedBox(height: 10),
-              _buildFacilities(current),
-              const SizedBox(height: 22),
-              _sectionTitle('Description'),
-              const SizedBox(height: 8),
+              const Icon(
+                Icons.meeting_room_outlined,
+                size: 56,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(height: 12),
               Text(
-                current.description.isEmpty
-                    ? 'No description available for this room.'
-                    : current.description,
+                title,
                 style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.6,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
                   color: AppColors.textSecondary,
                 ),
               ),
-              const SizedBox(height: 22),
-              _sectionTitle('Location Map'),
-              const SizedBox(height: 10),
-              _buildDenah(current),
-              const SizedBox(height: 22),
-              _sectionTitle('Today\'s Class Schedule'),
-              const SizedBox(height: 10),
-              _buildTodaySchedule(todaySchedules),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: onAction, child: Text(actionLabel)),
             ],
           ),
-          bottomNavigationBar: _buildActionBar(current),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -373,7 +497,7 @@ class RoomDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionBar(Room room) {
+  Widget _buildActionBar(RoomDetailViewModel viewModel, Room room) {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -403,7 +527,7 @@ class RoomDetailScreen extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: room.isActive
+                  onPressed: viewModel.canBook
                       ? () => Get.to(() => BookingFormScreen(room: room))
                       : null,
                   icon: const Icon(Icons.event_available_outlined, size: 18),
