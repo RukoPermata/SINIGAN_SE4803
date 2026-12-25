@@ -1,19 +1,23 @@
 import 'package:get/get.dart';
 
-import '../../../data/mock_data_store.dart';
 import '../../../data/repositories/room_repository.dart';
+import '../../../data/repositories/schedule_repository.dart';
 import '../../rooms/data/models/room.dart';
 import '../data/models/blackout_period.dart';
 import '../data/models/regular_schedule.dart';
 
 class ScheduleManagementController extends GetxController {
-  ScheduleManagementController({MockDataStore? store, RoomRepository? rooms})
-    : _store = store ?? MockDataStore.instance,
-      _roomRepository = rooms ?? RoomRepository.instance {
+  ScheduleManagementController({
+    ScheduleRepository? schedules,
+    RoomRepository? rooms,
+  }) : _schedules = schedules ?? ScheduleRepository.instance,
+       _roomRepository = rooms ?? RoomRepository.instance {
     _roomRepository.watch(_onRoomChange);
+    _schedules.addListener(_notify);
+    _roomRepository.addListener(_notify);
   }
 
-  final MockDataStore _store;
+  final ScheduleRepository _schedules;
   final RoomRepository _roomRepository;
 
   /// Reconciles dependent filters whenever a room is confirmed deleted or
@@ -23,12 +27,22 @@ class ScheduleManagementController extends GetxController {
     if (deletedId != null && _selectedRoomFilter == deletedId) {
       _selectedRoomFilter = null;
     }
+    _notify();
+  }
+
+  bool _closed = false;
+
+  void _notify() {
+    if (_closed) return;
     update();
   }
 
   @override
   void onClose() {
+    _closed = true;
     _roomRepository.unwatch(_onRoomChange);
+    _schedules.removeListener(_notify);
+    _roomRepository.removeListener(_notify);
     super.onClose();
   }
 
@@ -65,9 +79,27 @@ class ScheduleManagementController extends GetxController {
 
   String get blackoutFilter => _blackoutFilter;
 
-  List<RegularSchedule> get regularSchedules => _store.regularSchedules;
-  List<BlackoutPeriod> get blackoutPeriods => _store.blackoutPeriods;
+  List<RegularSchedule> get regularSchedules => _schedules.schedules;
+  List<BlackoutPeriod> get blackoutPeriods => _schedules.blackouts;
   List<Room> get rooms => _roomRepository.rooms;
+
+  /// Toggle, delete and create commands; screens await confirmation from here.
+  Future<void> toggleScheduleStatus(String id, {bool? isActive}) =>
+      _schedules.toggleRegularScheduleStatus(id, isActive: isActive);
+
+  Future<void> addScheduleInput(ClassInput input) =>
+      _schedules.addRegularScheduleInput(input);
+
+  Future<void> deleteSchedule(String id) =>
+      _schedules.deleteRegularSchedule(id);
+
+  Future<void> toggleBlackout(String id, {bool? isActive}) =>
+      _schedules.toggleBlackoutStatus(id, isActive: isActive);
+
+  Future<void> addBlackout(ClosureInput input) =>
+      _schedules.addBlackoutInput(input);
+
+  Future<void> deleteBlackout(String id) => _schedules.deleteBlackoutPeriod(id);
 
   /// Regular schedules matching the day & room filters, Monday..Saturday then
   /// by start time.

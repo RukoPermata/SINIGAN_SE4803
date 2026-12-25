@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../bindings/schedule_binding.dart';
 import '../controllers/schedule_management_controller.dart';
 import 'class_form.dart';
 import 'closure_form.dart';
@@ -45,7 +46,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   @override
   void initState() {
     super.initState();
-    _controller = ScheduleManagementController();
+    _controller = ScheduleBinding.managementController();
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
@@ -57,99 +58,97 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _controller.onClose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<MockDataStore>(
-      init: MockDataStore.instance,
-      builder: (_) => GetBuilder<ScheduleManagementController>(
-        init: _controller,
-        builder: (controller) {
-          final regularSchedules = controller.regularSchedules;
-          final blackoutPeriods = controller.blackoutPeriods;
-          final rooms = controller.rooms;
+    return GetBuilder<ScheduleManagementController>(
+      init: _controller,
+      builder: (controller) {
+        final regularSchedules = controller.regularSchedules;
+        final blackoutPeriods = controller.blackoutPeriods;
+        final rooms = controller.rooms;
 
-          return Scaffold(
-            backgroundColor: AppColors.background,
-            appBar: AppBar(
-              backgroundColor: AppColors.surface,
-              elevation: 0,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Schedule & Date Blocks',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    'Manage class schedules & room blackout dates',
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              automaticallyImplyLeading: false,
-              bottom: TabBar(
-                controller: _tabController,
-                indicatorColor: AppColors.primary,
-                indicatorWeight: 3,
-                labelColor: AppColors.primary,
-                unselectedLabelColor: AppColors.textSecondary,
-                labelStyle: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-                tabs: [
-                  Tab(
-                    icon: const Icon(Icons.calendar_today_outlined, size: 20),
-                    text: 'Class Schedules (${regularSchedules.length})',
-                  ),
-                  Tab(
-                    icon: const Icon(Icons.block_outlined, size: 20),
-                    text: 'Date Blocks (${blackoutPeriods.length})',
-                  ),
-                ],
-              ),
-            ),
-            body: TabBarView(
-              controller: _tabController,
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(
+            backgroundColor: AppColors.surface,
+            elevation: 0,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildRegularSchedulesTab(controller, rooms),
-                _buildBlackoutPeriodsTab(controller, rooms),
+                const Text(
+                  'Schedule & Date Blocks',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                Text(
+                  'Manage class schedules & room blackout dates',
+                  style: AppTextStyles.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
               ],
             ),
-            floatingActionButton: FloatingActionButton.extended(
-              heroTag: 'schedule_management_fab',
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              elevation: 4,
-              icon: Icon(
-                _tabController.index == 0 ? Icons.add : Icons.add_moderator,
-                size: 20,
+            automaticallyImplyLeading: false,
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: AppColors.primary,
+              indicatorWeight: 3,
+              labelColor: AppColors.primary,
+              unselectedLabelColor: AppColors.textSecondary,
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
               ),
-              label: Text(
-                _tabController.index == 0 ? 'Add Schedule' : 'Block Dates',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              onPressed: () {
-                if (_tabController.index == 0) {
-                  _showAddScheduleDialog(rooms);
-                } else {
-                  _showAddBlackoutDialog(rooms);
-                }
-              },
+              tabs: [
+                Tab(
+                  icon: const Icon(Icons.calendar_today_outlined, size: 20),
+                  text: 'Class Schedules (${regularSchedules.length})',
+                ),
+                Tab(
+                  icon: const Icon(Icons.block_outlined, size: 20),
+                  text: 'Date Blocks (${blackoutPeriods.length})',
+                ),
+              ],
             ),
-          );
-        },
-      ),
+          ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildRegularSchedulesTab(controller, rooms),
+              _buildBlackoutPeriodsTab(controller, rooms),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'schedule_management_fab',
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            elevation: 4,
+            icon: Icon(
+              _tabController.index == 0 ? Icons.add : Icons.add_moderator,
+              size: 20,
+            ),
+            label: Text(
+              _tabController.index == 0 ? 'Add Schedule' : 'Block Dates',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            onPressed: () {
+              if (_tabController.index == 0) {
+                _showAddScheduleDialog(rooms);
+              } else {
+                _showAddBlackoutDialog(rooms);
+              }
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -899,10 +898,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
     if (_pendingClassToggles.contains(item.id)) return;
     setState(() => _pendingClassToggles.add(item.id));
     try {
-      await MockDataStore.instance.toggleRegularScheduleStatus(
-        item.id,
-        isActive: active,
-      );
+      await _controller.toggleScheduleStatus(item.id, isActive: active);
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -921,10 +917,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
     if (_pendingClosureToggles.contains(item.id)) return;
     setState(() => _pendingClosureToggles.add(item.id));
     try {
-      await MockDataStore.instance.toggleBlackoutStatus(
-        item.id,
-        isActive: active,
-      );
+      await _controller.toggleBlackout(item.id, isActive: active);
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -955,7 +948,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
       builder: (ctx) => ClassFormDialog(
         rooms: rooms,
         onSave: (input) async {
-          await MockDataStore.instance.addRegularScheduleInput(input);
+          await _controller.addScheduleInput(input);
           if (!mounted) return;
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -995,9 +988,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   : () async {
                       setDialogState(() => busy = true);
                       try {
-                        await MockDataStore.instance.deleteRegularSchedule(
-                          item.id,
-                        );
+                        await _controller.deleteSchedule(item.id);
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx, true);
                       } on ApiException catch (error) {
@@ -1047,7 +1038,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
       builder: (ctx) => ClosureFormDialog(
         rooms: rooms,
         onSave: (input) async {
-          await MockDataStore.instance.addBlackoutInput(input);
+          await _controller.addBlackout(input);
           if (!mounted) return;
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1087,9 +1078,7 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   : () async {
                       setDialogState(() => busy = true);
                       try {
-                        await MockDataStore.instance.deleteBlackoutPeriod(
-                          item.id,
-                        );
+                        await _controller.deleteBlackout(item.id);
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx, true);
                       } on ApiException catch (error) {
