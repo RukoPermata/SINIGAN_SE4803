@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 
 import '../feature/auth/data/auth_service.dart';
+import 'services/availability_service.dart';
 import 'services/blackout_service.dart';
 import 'services/booking_service.dart';
 import 'services/dashboard_service.dart';
@@ -16,6 +17,7 @@ abstract class DataApi
         RoomApi,
         ScheduleApi,
         BlackoutApi,
+        AvailabilityApi,
         BookingApi,
         NotificationApi,
         DashboardApi {}
@@ -27,6 +29,7 @@ void registerProductionServices({bool force = false}) {
   _put<RoomApi>(const ApiClientRoomApi(), force);
   _put<ScheduleApi>(const ApiClientScheduleApi(), force);
   _put<BlackoutApi>(const ApiClientBlackoutApi(), force);
+  _put<AvailabilityApi>(const ApiClientAvailabilityApi(), force);
   _put<BookingApi>(const ApiClientBookingApi(), force);
   _put<NotificationApi>(const ApiClientNotificationApi(), force);
   _put<DashboardApi>(const ApiClientDashboardApi(), force);
@@ -42,6 +45,7 @@ void registerDataApi(DataApi api) {
   _put<RoomApi>(api, true);
   _put<ScheduleApi>(api, true);
   _put<BlackoutApi>(api, true);
+  _put<AvailabilityApi>(api, true);
   _put<BookingApi>(api, true);
   _put<NotificationApi>(api, true);
   _put<DashboardApi>(api, true);
