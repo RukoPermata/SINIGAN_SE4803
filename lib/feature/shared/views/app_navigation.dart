@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../dashboard/views/admin_dashboard_tab.dart';
 import '../../profile/views/admin_profile_screen.dart';
+import '../../bookings/bindings/booking_binding.dart';
+import '../../bookings/controllers/booking_queue_controller.dart';
 import '../../bookings/views/booking_requests_screen.dart';
 import '../../inspections/views/room_condition_screen.dart';
 import '../../schedules/views/schedule_management_screen.dart';
@@ -149,12 +151,20 @@ class AppShellScope extends InheritedWidget {
 /// Membangun `IndexedStack` halaman dan `BottomNav` dari daftar destinasi yang
 /// sama ([AppNavigation.forRole]) sehingga tidak ada duplikasi maupun pergeseran.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.role, this.studentProfileViewModel});
+  const AppShell({
+    super.key,
+    required this.role,
+    this.studentProfileViewModel,
+    this.bookingQueueViewModel,
+  });
 
   final UserRole role;
 
   /// Injected student profile VM; defaults to the production binding.
   final StudentProfileViewModel? studentProfileViewModel;
+
+  /// Injected admin booking queue VM; defaults to the production binding.
+  final BookingQueueController? bookingQueueViewModel;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -179,6 +189,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   StudentProfileViewModel? _profileViewModel;
+  BookingQueueController? _bookingQueueViewModel;
 
   @override
   void initState() {
@@ -186,6 +197,9 @@ class _AppShellState extends State<AppShell> {
     if (widget.role == UserRole.student) {
       _profileViewModel =
           widget.studentProfileViewModel ?? ProfileBinding.controller();
+    } else {
+      _bookingQueueViewModel =
+          widget.bookingQueueViewModel ?? BookingBinding.queueController();
     }
   }
 
@@ -218,10 +232,14 @@ class _AppShellState extends State<AppShell> {
             index: _currentIndex,
             children: [
               for (final destination in _destinations)
-                destination.label == 'Profile' &&
-                        widget.role == UserRole.student
-                    ? StudentProfileScreen(viewModel: _profileViewModel!)
-                    : destination.page(),
+                if (destination.label == 'Profile' &&
+                    widget.role == UserRole.student)
+                  StudentProfileScreen(viewModel: _profileViewModel!)
+                else if (destination.label == 'Requests' &&
+                    widget.role == UserRole.admin)
+                  BookingRequestsScreen(viewModel: _bookingQueueViewModel)
+                else
+                  destination.page(),
             ],
           ),
           bottomNavigationBar: BottomNav(

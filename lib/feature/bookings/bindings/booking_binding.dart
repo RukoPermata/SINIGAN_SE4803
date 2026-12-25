@@ -5,6 +5,7 @@ import '../../../data/repositories/room_repository.dart';
 import '../../rooms/data/models/availability.dart';
 import '../controllers/booking_form_view_model.dart';
 import '../controllers/booking_history_controller.dart';
+import '../controllers/booking_queue_controller.dart';
 
 /// Wires booking route ViewModels to the shared repositories.
 class BookingBinding {
@@ -21,6 +22,10 @@ class BookingBinding {
         repository: registerBookings(),
         recovery: registerBookings(),
       );
+
+  /// Route-local admin queue model reading the confirmed booking rows.
+  static BookingQueueController queueController() =>
+      BookingQueueController(repository: registerBookings());
 
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses and submits through
