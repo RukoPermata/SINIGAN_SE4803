@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../dashboard/views/admin_dashboard_tab.dart';
 import '../../profile/views/admin_profile_screen.dart';
 import '../../bookings/bindings/booking_binding.dart';
+import '../../dashboard/controllers/student_home_controller.dart';
 import '../../inspections/bindings/inspection_binding.dart';
 import '../../schedules/bindings/schedule_binding.dart';
 import '../../bookings/views/booking_requests_screen.dart';
@@ -15,6 +17,7 @@ import '../../rooms/views/room_catalog_screen.dart';
 import '../../dashboard/views/student_home_tab.dart';
 import '../../profile/bindings/profile_binding.dart';
 import '../../profile/views/student_profile_screen.dart';
+import '../../rooms/bindings/room_binding.dart';
 
 /// Peran pengguna untuk menentukan daftar tab navigasi yang ditampilkan.
 enum UserRole { student, admin }
@@ -185,6 +188,8 @@ class _AppShellState extends State<AppShell> {
     if (widget.role == UserRole.student) {
       ProfileBinding.registerStudent();
       BookingBinding.registerHistory();
+      RoomBinding.registerCatalog();
+      Get.put<StudentHomeTabController>(StudentHomeTabController());
     } else {
       ProfileBinding.registerAdmin();
       BookingBinding.registerQueue();

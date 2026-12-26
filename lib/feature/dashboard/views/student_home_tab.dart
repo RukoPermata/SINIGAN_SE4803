@@ -22,28 +22,14 @@ class StudentHomeTab extends StatefulWidget {
 }
 
 class _StudentHomeTabState extends State<StudentHomeTab> {
-  late final StudentHomeTabController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = StudentHomeTabController();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  late final StudentHomeTabController _controller =
+      Get.find<StudentHomeTabController>();
 
   void _openCatalog() => AppShellScope.of(context).selectTab('Explore');
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<StudentHomeTabController>(
-      init: _controller,
-      builder: (controller) => _buildContent(controller),
-    );
+    return Obx(() => _buildContent(_controller));
   }
 
   Widget _buildContent(StudentHomeTabController controller) {

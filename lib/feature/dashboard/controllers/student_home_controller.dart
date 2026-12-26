@@ -22,8 +22,8 @@ class StudentHomeTabController extends GetxController {
 
   static const String _allFloorsLabel = 'All Floors';
 
-  int? _selectedFloor;
-  int? get selectedFloor => _selectedFloor;
+  final RxnInt _selectedFloor = RxnInt();
+  int? get selectedFloor => _selectedFloor.value;
 
   /// Confirmed display name from the session; empty until known.
   String get displayName => _readName().trim();
@@ -44,15 +44,17 @@ class StudentHomeTabController extends GetxController {
     ...floors.map((floor) => 'Floor $floor'),
   ];
 
-  String get selectedFloorLabel =>
-      _selectedFloor == null ? _allFloorsLabel : 'Floor $_selectedFloor';
+  String get selectedFloorLabel => _selectedFloor.value == null
+      ? _allFloorsLabel
+      : 'Floor ${_selectedFloor.value}';
 
   /// Active rooms on the selected floor, in store order.
   List<Room> get rooms => _store.rooms
       .where(
         (room) =>
             room.isActive &&
-            (_selectedFloor == null || room.floor == _selectedFloor),
+            (_selectedFloor.value == null ||
+                room.floor == _selectedFloor.value),
       )
       .toList(growable: false);
 
@@ -72,9 +74,8 @@ class StudentHomeTabController extends GetxController {
   }
 
   void _setFloor(int? floor) {
-    if (_selectedFloor == floor) return;
-    _selectedFloor = floor;
-    update();
+    if (_selectedFloor.value == floor) return;
+    _selectedFloor.value = floor;
   }
 
   VoidCallback? _unsubscribe;
@@ -101,9 +102,9 @@ class StudentHomeTabController extends GetxController {
   void _onCatalogChanged() {
     // A floor removed by an admin edit must not keep the home filtered to an
     // empty list; fall back to all floors.
-    if (_selectedFloor != null && !floors.contains(_selectedFloor)) {
-      _selectedFloor = null;
+    if (_selectedFloor.value != null &&
+        !floors.contains(_selectedFloor.value)) {
+      _selectedFloor.value = null;
     }
-    update();
   }
 }
