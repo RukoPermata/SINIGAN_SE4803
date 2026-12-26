@@ -93,6 +93,10 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     final parts = current.split(':');
     final picked = await showTimePicker(
       context: context,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
       initialTime: TimeOfDay(
         hour: int.tryParse(parts[0]) ?? 9,
         minute: int.tryParse(parts[1]) ?? 0,
