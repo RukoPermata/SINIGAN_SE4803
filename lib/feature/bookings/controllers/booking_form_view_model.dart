@@ -81,11 +81,15 @@ class BookingFormViewModel extends GetxController {
   BookingFormViewModel({
     required this.roomId,
     required this.repository,
-    required this.date,
-    required this.startTime,
-    required this.endTime,
+    required DateTime date,
+    required String startTime,
+    required String endTime,
     this.submissions,
-  });
+  }) {
+    _date.value = date;
+    _startTime.value = startTime;
+    _endTime.value = endTime;
+  }
 
   final String roomId;
   final BookingOccupancyRepository repository;
@@ -94,11 +98,18 @@ class BookingFormViewModel extends GetxController {
   final BookingSubmissionRepository? submissions;
 
   /// Selected activity day (civil, no zone conversion).
-  DateTime date;
+  final Rx<DateTime> _date = Rx<DateTime>(DateTime(2000));
+  DateTime get date => _date.value;
+  set date(DateTime value) => _date.value = value;
 
   /// Selected `HH:mm` start and end.
-  String startTime;
-  String endTime;
+  final RxString _startTime = ''.obs;
+  String get startTime => _startTime.value;
+  set startTime(String value) => _startTime.value = value;
+
+  final RxString _endTime = ''.obs;
+  String get endTime => _endTime.value;
+  set endTime(String value) => _endTime.value = value;
 
   /// Monotonic sequence so a reply for an earlier draft edit cannot win.
   int _draftSeq = 0;
@@ -251,9 +262,9 @@ class BookingFormViewModel extends GetxController {
   /// True only for a confirmed free interval with no unresolved ambiguity, or
   /// for an explicit same-key retry of the stored unresolved attempt.
   bool get canSubmit {
-    if (_submitting) return false;
+    if (_submitting.value) return false;
     if (retriesUnresolvedAttempt) return true;
-    if (_uncertain) return false;
+    if (_uncertain.value) return false;
     return checkSlot() == BookingSlotCheck.ok;
   }
 
@@ -262,43 +273,41 @@ class BookingFormViewModel extends GetxController {
   /// With a durable owner the stored attempt is what makes a retry safe, so a
   /// matching draft stays submittable and reuses the same key. Without one (a
   /// bare test model) a repeat create is held until cleared.
-  bool _uncertain = false;
+  final RxBool _uncertain = false.obs;
 
-  bool get isUncertain => _uncertain;
+  bool get isUncertain => _uncertain.value;
 
   /// Records that the last submission outcome was ambiguous.
   void markUncertain() {
-    if (_uncertain) return;
-    _uncertain = true;
-    update();
+    if (_uncertain.value) return;
+    _uncertain.value = true;
   }
 
   /// Clears the uncertain hold once an explicit retry or edit resolves it.
   void clearUncertain() {
-    if (!_uncertain) return;
-    _uncertain = false;
-    update();
+    if (!_uncertain.value) return;
+    _uncertain.value = false;
   }
 
-  bool _submitting = false;
+  final RxBool _submitting = false.obs;
 
   /// True while a submit is awaiting the server.
-  bool get isSubmitting => _submitting;
+  bool get isSubmitting => _submitting.value;
 
-  BookingSubmitOutcome? _lastOutcome;
+  final Rxn<BookingSubmitOutcome> _lastOutcome = Rxn<BookingSubmitOutcome>();
 
   /// Outcome of the last submit, or null before the first one.
-  BookingSubmitOutcome? get lastOutcome => _lastOutcome;
+  BookingSubmitOutcome? get lastOutcome => _lastOutcome.value;
 
-  String? _lastError;
+  final RxnString _lastError = RxnString();
 
   /// Message of the last refusal or block, when there was one.
-  String? get lastError => _lastError;
+  String? get lastError => _lastError.value;
 
-  Booking? _confirmed;
+  final Rxn<Booking> _confirmed = Rxn<Booking>();
 
   /// The confirmed booking of the last successful submit.
-  Booking? get confirmedBooking => _confirmed;
+  Booking? get confirmedBooking => _confirmed.value;
 
   /// Submits the draft through the durable attempt owner.
   ///
@@ -308,71 +317,66 @@ class BookingFormViewModel extends GetxController {
   /// rather than repeated; a 409 refreshes the selected day and keeps the
   /// draft so the purpose text survives.
   Future<BookingSubmitOutcome> submit({required String purpose}) async {
-    if (_submitting) return BookingSubmitOutcome.blocked;
+    if (_submitting.value) return BookingSubmitOutcome.blocked;
     final store = submissions;
     if (store == null) {
       // No durable owner: nothing can be sent safely.
-      _lastOutcome = BookingSubmitOutcome.blocked;
-      _lastError = 'This submission could not be sent.';
-      update();
+      _lastOutcome.value = BookingSubmitOutcome.blocked;
+      _lastError.value = 'This submission could not be sent.';
       return BookingSubmitOutcome.blocked;
     }
     final input = inputFor(purpose);
     if (!retriesUnresolvedAttempt) {
-      if (_uncertain) {
-        _lastOutcome = BookingSubmitOutcome.blocked;
-        _lastError =
+      if (_uncertain.value) {
+        _lastOutcome.value = BookingSubmitOutcome.blocked;
+        _lastError.value =
             'The previous submission could not be confirmed. '
             'Retry it from History before submitting again.';
-        update();
         return BookingSubmitOutcome.blocked;
       }
       final check = checkSlot();
       if (check != BookingSlotCheck.ok) {
-        _lastOutcome = BookingSubmitOutcome.blocked;
-        _lastError = blockingMessage;
-        update();
+        _lastOutcome.value = BookingSubmitOutcome.blocked;
+        _lastError.value = blockingMessage;
         return BookingSubmitOutcome.blocked;
       }
     }
 
-    _submitting = true;
-    _lastOutcome = null;
-    _lastError = null;
-    update();
+    _submitting.value = true;
+    _lastOutcome.value = null;
+    _lastError.value = null;
     try {
       final attempt = await store.beginSubmission(input);
       final booking = await store.sendSubmission(attempt);
-      _confirmed = booking;
-      _uncertain = false;
-      _lastOutcome = BookingSubmitOutcome.confirmed;
+      _confirmed.value = booking;
+      _uncertain.value = false;
+      _lastOutcome.value = BookingSubmitOutcome.confirmed;
       return BookingSubmitOutcome.confirmed;
     } on SessionSuperseded {
       // The caller discards a completion from a superseded session.
-      _lastOutcome = null;
+      _lastOutcome.value = null;
       rethrow;
     } on ApiException catch (error) {
-      _lastError = error.toString();
+      _lastError.value = error.toString();
       if (error.kind == ApiErrorKind.conflict) {
         // The day changed under the draft: keep the purpose and refresh the
         // selected day so the new occupancy is visible before another try.
-        _lastOutcome = BookingSubmitOutcome.refused;
+        _lastOutcome.value = BookingSubmitOutcome.refused;
         await reload();
       } else if (_isAmbiguous(error)) {
-        _uncertain = true;
-        _lastOutcome = BookingSubmitOutcome.unresolved;
+        _uncertain.value = true;
+        _lastOutcome.value = BookingSubmitOutcome.unresolved;
       } else {
-        _lastOutcome = BookingSubmitOutcome.refused;
+        _lastOutcome.value = BookingSubmitOutcome.refused;
       }
-      return _lastOutcome!;
+      return _lastOutcome.value!;
     } catch (error) {
-      _lastError = error.toString();
-      _uncertain = true;
-      _lastOutcome = BookingSubmitOutcome.unresolved;
+      _lastError.value = error.toString();
+      _uncertain.value = true;
+      _lastOutcome.value = BookingSubmitOutcome.unresolved;
       return BookingSubmitOutcome.unresolved;
     } finally {
-      _submitting = false;
-      update();
+      _submitting.value = false;
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
+import '../../bookings/bindings/booking_binding.dart';
 import '../../bookings/views/booking_form_screen.dart';
 import '../controllers/room_calendar_controller.dart';
 import '../data/models/room.dart';
@@ -201,14 +202,7 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
           endLabel: endLabel,
           state: state,
           onTap: bookable
-              ? () => Get.to(
-                  () => BookingFormScreen(
-                    room: widget.room,
-                    initialDate: controller.selectedDay,
-                    initialStart: startLabel,
-                    initialEnd: endLabel,
-                  ),
-                )
+              ? () => _openBookingForm(controller, startLabel, endLabel)
               : null,
         ),
       );
@@ -229,6 +223,27 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
         const SizedBox(height: 12),
         ...slots,
       ],
+    );
+  }
+
+  void _openBookingForm(
+    RoomCalendarController controller,
+    String startLabel,
+    String endLabel,
+  ) {
+    BookingBinding.registerForm(
+      roomId: widget.room.id,
+      date: controller.selectedDay,
+      startTime: startLabel,
+      endTime: endLabel,
+    );
+    Get.to(
+      () => BookingFormScreen(
+        room: widget.room,
+        initialDate: controller.selectedDay,
+        initialStart: startLabel,
+        initialEnd: endLabel,
+      ),
     );
   }
 

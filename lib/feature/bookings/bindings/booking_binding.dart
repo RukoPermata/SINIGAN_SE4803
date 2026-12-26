@@ -67,19 +67,23 @@ class BookingBinding {
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses and submits through
   /// the durable attempt owner.
-  static BookingFormViewModel formViewModel({
+  static BookingFormViewModel registerForm({
     required String roomId,
     required DateTime date,
     required String startTime,
     required String endTime,
-  }) => BookingFormViewModel(
-    roomId: roomId,
-    repository: _OccupancyAdapter(),
-    submissions: registerBookings(),
-    date: date,
-    startTime: startTime,
-    endTime: endTime,
-  );
+  }) {
+    final controller = BookingFormViewModel(
+      roomId: roomId,
+      repository: _OccupancyAdapter(),
+      submissions: registerBookings(),
+      date: date,
+      startTime: startTime,
+      endTime: endTime,
+    );
+    Get.put<BookingFormViewModel>(controller);
+    return controller;
+  }
 }
 
 /// Relays occupancy reads to [RoomRepository], which owns the cache.

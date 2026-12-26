@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
+import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
 import '../../schedules/data/models/regular_schedule.dart';
+import '../../bookings/bindings/booking_binding.dart';
 import '../controllers/room_detail_view_model.dart';
 import '../data/models/room.dart';
 import '../../bookings/views/booking_form_screen.dart';
@@ -464,6 +466,17 @@ class RoomDetailScreen extends StatelessWidget {
     );
   }
 
+  void _openBookingForm(Room room) {
+    final today = CampusTime.wibNow();
+    BookingBinding.registerForm(
+      roomId: room.id,
+      date: DateTime(today.year, today.month, today.day),
+      startTime: '09:00',
+      endTime: '10:00',
+    );
+    Get.to(() => BookingFormScreen(room: room));
+  }
+
   Widget _buildActionBar(RoomDetailViewModel viewModel, Room room) {
     return Container(
       decoration: const BoxDecoration(
@@ -495,7 +508,7 @@ class RoomDetailScreen extends StatelessWidget {
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: viewModel.canBook
-                      ? () => Get.to(() => BookingFormScreen(room: room))
+                      ? () => _openBookingForm(room)
                       : null,
                   icon: const Icon(Icons.event_available_outlined, size: 18),
                   label: const Text('Request Booking'),

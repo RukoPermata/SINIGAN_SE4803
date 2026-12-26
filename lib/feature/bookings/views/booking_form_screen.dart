@@ -5,7 +5,6 @@ import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../../rooms/data/models/room.dart';
-import '../bindings/booking_binding.dart';
 import '../controllers/booking_form_view_model.dart';
 import 'booking_history_screen.dart';
 
@@ -19,16 +18,12 @@ class BookingFormScreen extends StatefulWidget {
     this.initialDate,
     this.initialStart,
     this.initialEnd,
-    this.viewModel,
   });
 
   final Room room;
   final DateTime? initialDate;
   final String? initialStart;
   final String? initialEnd;
-
-  /// Injected route-local model; defaults to the production binding.
-  final BookingFormViewModel? viewModel;
 
   @override
   State<BookingFormScreen> createState() => _BookingFormScreenState();
@@ -38,24 +33,12 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _purposeController = TextEditingController();
 
-  late final BookingFormViewModel _controller;
-  late final bool _ownsController;
+  late final BookingFormViewModel _controller =
+      Get.find<BookingFormViewModel>();
 
   @override
   void initState() {
     super.initState();
-    _ownsController = widget.viewModel == null;
-    final today = CampusTime.wibNow();
-    _controller =
-        widget.viewModel ??
-        BookingBinding.formViewModel(
-          roomId: widget.room.id,
-          date:
-              widget.initialDate ??
-              DateTime(today.year, today.month, today.day),
-          startTime: widget.initialStart ?? '09:00',
-          endTime: widget.initialEnd ?? '10:00',
-        );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.ensureLoaded();
       _controller.loadUnresolved();
@@ -65,10 +48,6 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   @override
   void dispose() {
     _purposeController.dispose();
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
     super.dispose();
   }
 
@@ -172,12 +151,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<BookingFormViewModel>(
-      key: ObjectKey(_controller),
-      init: _controller,
-      global: false,
-      builder: (controller) => _buildScaffold(controller),
-    );
+    return Obx(() => _buildScaffold(_controller));
   }
 
   Widget _buildScaffold(BookingFormViewModel controller) {
