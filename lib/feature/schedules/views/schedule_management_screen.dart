@@ -2,7 +2,6 @@
 
 import 'package:flutter/material.dart';
 
-import '../bindings/schedule_binding.dart';
 import '../controllers/schedule_management_controller.dart';
 import 'class_form.dart';
 import 'closure_form.dart';
@@ -22,10 +21,7 @@ import '../../rooms/data/models/room.dart';
 /// dan Pemblokiran Tanggal Nonaktif / Blackout Dates (FR-12).
 
 class ScheduleManagementScreen extends StatefulWidget {
-  const ScheduleManagementScreen({super.key, this.viewModel});
-
-  /// Injected route-local model; defaults to the production binding.
-  final ScheduleManagementController? viewModel;
+  const ScheduleManagementScreen({super.key});
 
   @override
   State<ScheduleManagementScreen> createState() =>
@@ -38,41 +34,28 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   final Set<String> _pendingClosureToggles = {};
   late TabController _tabController;
 
-  late final ScheduleManagementController _controller;
-  late final bool _ownsController;
+  late final ScheduleManagementController _controller =
+      Get.find<ScheduleManagementController>();
 
   @override
   void initState() {
     super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller = widget.viewModel ?? ScheduleBinding.managementController();
     _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) {
-        setState(() {});
-      }
-    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<ScheduleManagementController>(
-      init: _controller,
-      global: false,
-      builder: (controller) {
-        final regularSchedules = controller.regularSchedules;
-        final blackoutPeriods = controller.blackoutPeriods;
-        final rooms = controller.rooms;
+    return Obx(() {
+      final controller = _controller;
+      final regularSchedules = controller.regularSchedules;
+      final blackoutPeriods = controller.blackoutPeriods;
+      final rooms = controller.rooms;
 
         return Scaffold(
           backgroundColor: AppColors.background,

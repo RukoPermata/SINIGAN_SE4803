@@ -6,6 +6,7 @@ import '../../dashboard/views/admin_dashboard_tab.dart';
 import '../../profile/views/admin_profile_screen.dart';
 import '../../bookings/bindings/booking_binding.dart';
 import '../../inspections/bindings/inspection_binding.dart';
+import '../../schedules/bindings/schedule_binding.dart';
 import '../../bookings/views/booking_requests_screen.dart';
 import '../../inspections/views/room_condition_screen.dart';
 import '../../schedules/views/schedule_management_screen.dart';
@@ -188,6 +189,7 @@ class _AppShellState extends State<AppShell> {
       ProfileBinding.registerAdmin();
       BookingBinding.registerQueue();
       InspectionBinding.registerQueue();
+      ScheduleBinding.registerManagement();
       BookingBinding.registerDashboard();
     }
   }

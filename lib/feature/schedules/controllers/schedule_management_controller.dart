@@ -24,8 +24,8 @@ class ScheduleManagementController extends GetxController {
   /// changed, so an older list cannot resurrect a removed room filter.
   void _onRoomChange(RoomChange change) {
     final deletedId = change.deletedId;
-    if (deletedId != null && _selectedRoomFilter == deletedId) {
-      _selectedRoomFilter = null;
+    if (deletedId != null && _selectedRoomFilter.value == deletedId) {
+      _selectedRoomFilter.value = null;
     }
     _notify();
   }
@@ -61,23 +61,23 @@ class ScheduleManagementController extends GetxController {
     (name: 'Saturday', value: 6),
   ];
 
-  int? _selectedDayFilter;
-  String? _selectedRoomFilter;
-  String _blackoutFilter = blackoutAll;
+  final RxnInt _selectedDayFilter = RxnInt();
+  final RxnString _selectedRoomFilter = RxnString();
+  final RxString _blackoutFilter = blackoutAll.obs;
 
-  int? get selectedDayFilter => _selectedDayFilter;
+  int? get selectedDayFilter => _selectedDayFilter.value;
 
   /// Cleared once the selected room is confirmed gone from the room list, so
   /// the dropdown never binds a value missing from its items.
   String? get selectedRoomFilter {
-    final roomId = _selectedRoomFilter;
+    final roomId = _selectedRoomFilter.value;
     if (roomId != null && !rooms.any((room) => room.id == roomId)) {
-      _selectedRoomFilter = null;
+      _selectedRoomFilter.value = null;
     }
-    return _selectedRoomFilter;
+    return _selectedRoomFilter.value;
   }
 
-  String get blackoutFilter => _blackoutFilter;
+  String get blackoutFilter => _blackoutFilter.value;
 
   List<RegularSchedule> get regularSchedules => _schedules.schedules;
   List<BlackoutPeriod> get blackoutPeriods => _schedules.blackouts;
@@ -111,8 +111,8 @@ class ScheduleManagementController extends GetxController {
   /// by start time.
   List<RegularSchedule> get filteredSchedules {
     final filtered = regularSchedules.where((schedule) {
-      if (_selectedDayFilter != null &&
-          schedule.dayOfWeek != _selectedDayFilter) {
+      if (_selectedDayFilter.value != null &&
+          schedule.dayOfWeek != _selectedDayFilter.value) {
         return false;
       }
       final roomId = selectedRoomFilter;
@@ -130,7 +130,7 @@ class ScheduleManagementController extends GetxController {
   }
 
   bool get hasScheduleFilters =>
-      _selectedDayFilter != null || selectedRoomFilter != null;
+      _selectedDayFilter.value != null || selectedRoomFilter != null;
 
   int get activeBlackoutCount =>
       blackoutPeriods.where((period) => period.isActive).length;
@@ -138,33 +138,29 @@ class ScheduleManagementController extends GetxController {
 
   /// Blackouts matching the active status filter.
   List<BlackoutPeriod> get filteredBlackouts => blackoutPeriods.where((period) {
-    if (_blackoutFilter == blackoutActive) return period.isActive;
-    if (_blackoutFilter == blackoutInactive) return !period.isActive;
+    if (_blackoutFilter.value == blackoutActive) return period.isActive;
+    if (_blackoutFilter.value == blackoutInactive) return !period.isActive;
     return true;
   }).toList();
 
   void setDayFilter(int? value) {
-    if (_selectedDayFilter == value) return;
-    _selectedDayFilter = value;
-    update();
+    if (_selectedDayFilter.value == value) return;
+    _selectedDayFilter.value = value;
   }
 
   void setRoomFilter(String? value) {
-    if (_selectedRoomFilter == value) return;
-    _selectedRoomFilter = value;
-    update();
+    if (_selectedRoomFilter.value == value) return;
+    _selectedRoomFilter.value = value;
   }
 
   void resetScheduleFilters() {
     if (!hasScheduleFilters) return;
-    _selectedDayFilter = null;
-    _selectedRoomFilter = null;
-    update();
+    _selectedDayFilter.value = null;
+    _selectedRoomFilter.value = null;
   }
 
   void setBlackoutFilter(String value) {
-    if (_blackoutFilter == value) return;
-    _blackoutFilter = value;
-    update();
+    if (_blackoutFilter.value == value) return;
+    _blackoutFilter.value = value;
   }
 }
