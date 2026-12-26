@@ -6,14 +6,14 @@ import '../bindings/schedule_binding.dart';
 import '../controllers/schedule_management_controller.dart';
 import 'class_form.dart';
 import 'closure_form.dart';
+import 'widgets/blackout_management_card.dart';
+import 'widgets/schedule_management_card.dart';
 
 import 'package:get/get.dart';
 
 import '../../../config/network/api_transport.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
-import '../../../core/helper/date_time_utils.dart';
-import '../../../core/resource/widgets/status_badge.dart';
 import '../data/models/blackout_period.dart';
 import '../data/models/regular_schedule.dart';
 import '../../rooms/data/models/room.dart';
@@ -338,248 +338,18 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   itemCount: filteredSchedules.length,
                   itemBuilder: (context, index) {
                     final item = filteredSchedules[index];
-                    return _buildScheduleCard(item);
+                    return ScheduleManagementCard(
+                      item: item,
+                      toggling: _pendingClassToggles.contains(item.id),
+                      onToggle: (val) => _setScheduleActive(item, val),
+                      onDelete: () => _confirmDeleteSchedule(item),
+                    );
                   },
                 ),
         ),
       ],
     );
   }
-
-  Widget _buildScheduleCard(RegularSchedule item) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Row: Hari, Jam, Status Switch & Delete Button
-            Row(
-              children: [
-                // Day Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.lavender,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    item.dayName,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-
-                // Time Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.access_time,
-                        size: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        item.timeRange,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-
-                // Toggle Switch Status Keaktifan
-                Tooltip(
-                  message: item.isActive
-                      ? 'Deactivate Schedule'
-                      : 'Activate Schedule',
-                  child: Switch(
-                    value: item.isActive,
-                    activeThumbColor: AppColors.primary,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onChanged: _pendingClassToggles.contains(item.id)
-                        ? null
-                        : (val) => _setScheduleActive(item, val),
-                  ),
-                ),
-
-                // Delete Button
-                IconButton(
-                  tooltip: 'Delete Schedule',
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: AppColors.error,
-                    size: 20,
-                  ),
-                  onPressed: () => _confirmDeleteSchedule(item),
-                  constraints: const BoxConstraints(),
-                  padding: const EdgeInsets.only(left: 8),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Course Title & Code
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    item.courseName,
-                    style: AppTextStyles.cardTitle.copyWith(
-                      fontSize: 16,
-                      color: item.isActive
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    item.courseCode,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            const Divider(color: AppColors.border, height: 1),
-            const SizedBox(height: 10),
-
-            // Schedule Details
-            Row(
-              children: [
-                const Icon(
-                  Icons.meeting_room_outlined,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  item.roomName,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                const Icon(
-                  Icons.groups_outlined,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  item.classGroup,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.person_outline,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    item.lecturerName,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.school_outlined,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Semester ${item.semester}',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-                if (!item.isActive) ...[
-                  const SizedBox(width: 8),
-                  const StatusBadge(
-                    status: 'inactive',
-                    customLabel: 'Inactive / Holiday Schedule',
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ===========================================================================
-  // TAB 2: PEMBLOKIRAN TANGGAL NONAKTIF / BLACKOUT DATES (FR-12)
-  // ===========================================================================
 
   Widget _buildBlackoutPeriodsTab(
     ScheduleManagementController controller,
@@ -694,7 +464,12 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
                   itemCount: filteredBlackouts.length,
                   itemBuilder: (context, index) {
                     final item = filteredBlackouts[index];
-                    return _buildBlackoutCard(item);
+                    return BlackoutManagementCard(
+                      item: item,
+                      toggling: _pendingClosureToggles.contains(item.id),
+                      onToggle: (val) => _setBlackoutActive(item, val),
+                      onDelete: () => _confirmDeleteBlackout(item),
+                    );
                   },
                 ),
         ),
@@ -745,185 +520,6 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
             color: isSelected ? Colors.white : AppColors.textPrimary,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBlackoutCard(BlackoutPeriod item) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: item.isActive
-              ? AppColors.border
-              : AppColors.border.withValues(alpha: 0.5),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Status, Ruangan Scope, and Toggle Switch
-            Row(
-              children: [
-                StatusBadge(
-                  status: item.isActive ? 'active' : 'inactive',
-                  customLabel: item.isActive ? 'Active' : 'Inactive',
-                ),
-                const SizedBox(width: 8),
-
-                // Scope Tag
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: item.appliesToAllRooms
-                        ? AppColors.primary.withValues(alpha: 0.1)
-                        : Colors.amber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        item.appliesToAllRooms
-                            ? Icons.public
-                            : Icons.meeting_room,
-                        size: 13,
-                        color: item.appliesToAllRooms
-                            ? AppColors.primary
-                            : Colors.amber.shade900,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        item.roomName,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: item.appliesToAllRooms
-                              ? AppColors.primaryDark
-                              : Colors.amber.shade900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-
-                // Toggle Switch
-                Switch(
-                  value: item.isActive,
-                  activeThumbColor: AppColors.primary,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  onChanged: _pendingClosureToggles.contains(item.id)
-                      ? null
-                      : (val) => _setBlackoutActive(item, val),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Title
-            Text(
-              item.title,
-              style: AppTextStyles.cardTitle.copyWith(
-                fontSize: 16,
-                color: item.isActive
-                    ? AppColors.textPrimary
-                    : AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Date Range Box
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.date_range_outlined,
-                    size: 16,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${DateTimeUtils.formatDate(item.startDate)} to ${DateTimeUtils.formatDate(item.endDate)}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // Reason / Alasan
-            Text(
-              item.reason,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            const Divider(color: AppColors.border, height: 1),
-            const SizedBox(height: 8),
-
-            // Footer: Created By & Action Hapus
-            Row(
-              children: [
-                const Icon(
-                  Icons.admin_panel_settings_outlined,
-                  size: 15,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    item.createdBy,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                  ),
-                  onPressed: () => _confirmDeleteBlackout(item),
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text(
-                    'Cancel & Delete',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );
