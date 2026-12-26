@@ -182,6 +182,7 @@ class _AppShellState extends State<AppShell> {
     // the views resolve them with `Get.find<T>()` and hidden tabs keep state.
     if (widget.role == UserRole.student) {
       ProfileBinding.registerStudent();
+      BookingBinding.registerHistory();
     } else {
       ProfileBinding.registerAdmin();
       BookingBinding.registerQueue();

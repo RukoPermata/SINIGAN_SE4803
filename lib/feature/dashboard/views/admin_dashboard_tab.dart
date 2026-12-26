@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../bookings/bindings/booking_binding.dart';
+
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../bookings/data/models/booking.dart';
@@ -27,10 +29,12 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
 
   /// Membuka detail booking ketika kartu pada dashboard ditekan.
   Future<void> _openBookingDetail(Booking booking) async {
+    BookingBinding.registerReview(booking.id);
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => BookingReviewScreen(bookingId: booking.id),
+
       ),
     );
     // A confirmed decision is published by the repository, so the counts are

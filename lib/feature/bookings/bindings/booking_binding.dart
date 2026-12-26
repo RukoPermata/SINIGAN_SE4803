@@ -19,12 +19,18 @@ class BookingBinding {
   /// Registers the single booking repository in the GetX container.
   static BookingRepository registerBookings() => BookingRepository.instance;
 
-  /// Route-local student history model reading only the signed-in account.
-  static BookingHistoryController historyController() =>
-      BookingHistoryController(
-        repository: registerBookings(),
-        recovery: registerBookings(),
-      );
+  /// Registers the student history controller for the shell's lifetime.
+  static BookingHistoryController registerHistory() {
+    if (Get.isRegistered<BookingHistoryController>()) {
+      return Get.find<BookingHistoryController>();
+    }
+    final controller = BookingHistoryController(
+      repository: registerBookings(),
+      recovery: registerBookings(),
+    );
+    Get.put<BookingHistoryController>(controller, permanent: true);
+    return controller;
+  }
 
   /// Registers the admin queue controller for the shell's lifetime.
   static BookingQueueController registerQueue() {
@@ -49,11 +55,14 @@ class BookingBinding {
   }
 
   /// Route-local review model resolving one booking by ID from the owner.
-  static BookingReviewController reviewController(String bookingId) =>
-      BookingReviewController(
-        bookingId: bookingId,
-        repository: registerBookings(),
-      );
+  static BookingReviewController registerReview(String bookingId) {
+    final controller = BookingReviewController(
+      bookingId: bookingId,
+      repository: registerBookings(),
+    );
+    Get.put<BookingReviewController>(controller);
+    return controller;
+  }
 
   /// Route-local form model that validates the edited slot against the same
   /// authenticated occupancy projection the calendar uses and submits through

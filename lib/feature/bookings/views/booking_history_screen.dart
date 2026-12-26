@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
-import '../bindings/booking_binding.dart';
 import '../controllers/booking_history_controller.dart';
 import '../data/models/booking.dart';
 
@@ -13,42 +12,21 @@ import '../data/models/booking.dart';
 /// Reads only the signed-in account's confirmed bookings from
 /// [BookingHistoryController]; the screen renders, it does not query.
 class BookingHistoryScreen extends StatefulWidget {
-  const BookingHistoryScreen({super.key, this.viewModel});
-
-  /// Injected route-local model; defaults to the production binding.
-  final BookingHistoryController? viewModel;
+  const BookingHistoryScreen({super.key});
 
   @override
   State<BookingHistoryScreen> createState() => _BookingHistoryScreenState();
 }
 
 class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
-  late final BookingHistoryController _controller;
-  late final bool _ownsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller = widget.viewModel ?? BookingBinding.historyController();
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
-    super.dispose();
-  }
+  late final BookingHistoryController _controller =
+      Get.find<BookingHistoryController>();
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<BookingHistoryController>(
-      key: ObjectKey(_controller),
-      init: _controller,
-      global: false,
-      builder: (controller) => Scaffold(
+    return Obx(() {
+      final controller = _controller;
+      return Scaffold(
         appBar: AppBar(
           title: const Text('Booking History'),
           automaticallyImplyLeading: false,
@@ -73,8 +51,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
             Expanded(child: _buildBody(controller)),
           ],
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _buildBody(BookingHistoryController controller) {

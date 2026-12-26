@@ -88,8 +88,8 @@ class BookingHistoryController extends GetxController {
     'Rejected',
   ];
 
-  String _filter = allFilter;
-  String get filter => _filter;
+  final RxString _filter = allFilter.obs;
+  String get filter => _filter.value;
 
   static String _sessionIdentity() =>
       SessionRepository.instance.currentUser?.identityNumber ?? '';
@@ -113,8 +113,10 @@ class BookingHistoryController extends GetxController {
   /// Bookings matching the selected status label.
   List<Booking> get bookings {
     final all = allBookings;
-    if (_filter == allFilter) return all;
-    return all.where((booking) => booking.status.label == _filter).toList();
+    if (_filter.value == allFilter) return all;
+    return all
+        .where((booking) => booking.status.label == _filter.value)
+        .toList();
   }
 
   bool get isEmpty => bookings.isEmpty;
@@ -162,15 +164,15 @@ class BookingHistoryController extends GetxController {
   /// True when an explicit same-key recovery can be offered.
   bool get hasPendingSubmission => pendingSubmission != null;
 
-  bool _recovering = false;
+  final RxBool _recovering = false.obs;
 
   /// True while the recovery request is awaiting the server.
-  bool get isRecovering => _recovering;
+  bool get isRecovering => _recovering.value;
 
   /// Message of the last failed recovery attempt, if any.
-  String? _recoveryError;
+  final RxnString _recoveryError = RxnString();
 
-  String? get recoveryError => _recoveryError;
+  String? get recoveryError => _recoveryError.value;
 
   /// Loads the durable attempt for the signed-in account (app restart).
   ///
@@ -186,39 +188,35 @@ class BookingHistoryController extends GetxController {
   /// A repeat tap while a recovery is in flight is ignored. A timeout or
   /// outage keeps the stored attempt so a later retry reuses the same key.
   Future<Booking?> recoverPending() async {
-    if (_recovering) return null;
+    if (_recovering.value) return null;
     final store = _recovery;
     final pending = pendingSubmission;
     if (store == null || pending == null) return null;
-    _recovering = true;
-    _recoveryError = null;
-    update();
+    _recovering.value = true;
+    _recoveryError.value = null;
     try {
       return await store.sendSubmission(pending);
     } on ApiException catch (error) {
-      _recoveryError = error.toString();
+      _recoveryError.value = error.toString();
       return null;
     } catch (error) {
-      _recoveryError = error.toString();
+      _recoveryError.value = error.toString();
       return null;
     } finally {
-      _recovering = false;
-      update();
+      _recovering.value = false;
     }
   }
 
   /// Abandons the stored attempt so a later draft gets a fresh key.
   Future<void> discardPending() async {
-    if (_recovering) return;
+    if (_recovering.value) return;
     await _recovery?.discardSubmission();
-    _recoveryError = null;
-    update();
+    _recoveryError.value = null;
   }
 
   void setFilter(String value) {
-    if (_filter == value) return;
-    _filter = value;
-    update();
+    if (_filter.value == value) return;
+    _filter.value = value;
   }
 
   VoidCallback? _unsubscribe;

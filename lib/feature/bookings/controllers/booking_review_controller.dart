@@ -49,25 +49,25 @@ class BookingReviewController extends GetxController {
 
   final BookingReviewRepository repository;
 
-  bool _deciding = false;
+  final RxBool _deciding = false.obs;
 
   /// True while a decision is awaiting the server.
-  bool get isDeciding => _deciding;
+  bool get isDeciding => _deciding.value;
 
-  ReviewDecisionOutcome? _lastOutcome;
+  final Rxn<ReviewDecisionOutcome> _lastOutcome = Rxn<ReviewDecisionOutcome>();
 
   /// Outcome of the last decision attempt, or null before the first one.
-  ReviewDecisionOutcome? get lastOutcome => _lastOutcome;
+  ReviewDecisionOutcome? get lastOutcome => _lastOutcome.value;
 
-  String? _lastError;
+  final RxnString _lastError = RxnString();
 
   /// Message of the last refusal, when there was one.
-  String? get lastError => _lastError;
+  String? get lastError => _lastError.value;
 
   /// The rejection reason the admin typed, kept across a refusal.
-  String _rejectionReason = '';
+  final RxString _rejectionReason = ''.obs;
 
-  String get rejectionReason => _rejectionReason;
+  String get rejectionReason => _rejectionReason.value;
 
   /// The confirmed booking, resolved by ID from the owner.
   Booking? get booking => repository.byId(bookingId);
@@ -79,9 +79,8 @@ class BookingReviewController extends GetxController {
   bool get hasBooking => booking != null;
 
   void setRejectionReason(String value) {
-    if (_rejectionReason == value) return;
-    _rejectionReason = value;
-    update();
+    if (_rejectionReason.value == value) return;
+    _rejectionReason.value = value;
   }
 
   /// Approves the resolved booking, awaiting confirmation.
@@ -98,58 +97,54 @@ class BookingReviewController extends GetxController {
   /// A blank reason is refused locally before any request, and the reason is
   /// kept on a refusal so the admin can retry.
   Future<ReviewDecisionOutcome> reject() {
-    final reason = _rejectionReason.trim();
+    final reason = _rejectionReason.value.trim();
     if (reason.isEmpty) {
-      _lastOutcome = ReviewDecisionOutcome.blocked;
-      _lastError = 'A rejection reason is required.';
-      update();
+      _lastOutcome.value = ReviewDecisionOutcome.blocked;
+      _lastError.value = 'A rejection reason is required.';
       return Future.value(ReviewDecisionOutcome.blocked);
     }
     return _decide(() => repository.rejectBooking(bookingId, reason));
   }
 
   Future<ReviewDecisionOutcome> _decide(Future<void> Function() action) async {
-    if (_deciding) return ReviewDecisionOutcome.blocked;
+    if (_deciding.value) return ReviewDecisionOutcome.blocked;
     final current = booking;
     if (current == null || current.status != BookingStatus.pending) {
-      _lastOutcome = ReviewDecisionOutcome.blocked;
-      _lastError = 'This request has already been processed.';
-      update();
+      _lastOutcome.value = ReviewDecisionOutcome.blocked;
+      _lastError.value = 'This request has already been processed.';
       return ReviewDecisionOutcome.blocked;
     }
 
-    _deciding = true;
-    _lastOutcome = null;
-    _lastError = null;
-    update();
+    _deciding.value = true;
+    _lastOutcome.value = null;
+    _lastError.value = null;
     try {
       await action();
-      _lastOutcome = ReviewDecisionOutcome.confirmed;
+      _lastOutcome.value = ReviewDecisionOutcome.confirmed;
       return ReviewDecisionOutcome.confirmed;
     } on SessionSuperseded {
-      _lastOutcome = null;
+      _lastOutcome.value = null;
       rethrow;
     } on ApiException catch (error) {
-      _lastError = error.toString();
+      _lastError.value = error.toString();
       if (_isAmbiguous(error)) {
         // Re-read by ID: a committed decision must not be retried blindly.
         await repository.refreshBookings();
         if (booking != null && booking!.status != BookingStatus.pending) {
-          _lastOutcome = ReviewDecisionOutcome.confirmed;
+          _lastOutcome.value = ReviewDecisionOutcome.confirmed;
           return ReviewDecisionOutcome.confirmed;
         }
-        _lastOutcome = ReviewDecisionOutcome.unresolved;
+        _lastOutcome.value = ReviewDecisionOutcome.unresolved;
       } else {
-        _lastOutcome = ReviewDecisionOutcome.refused;
+        _lastOutcome.value = ReviewDecisionOutcome.refused;
       }
-      return _lastOutcome!;
+      return _lastOutcome.value!;
     } catch (error) {
-      _lastError = error.toString();
-      _lastOutcome = ReviewDecisionOutcome.unresolved;
+      _lastError.value = error.toString();
+      _lastOutcome.value = ReviewDecisionOutcome.unresolved;
       return ReviewDecisionOutcome.unresolved;
     } finally {
-      _deciding = false;
-      update();
+      _deciding.value = false;
     }
   }
 
