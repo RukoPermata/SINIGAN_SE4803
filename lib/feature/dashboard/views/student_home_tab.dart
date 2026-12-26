@@ -252,6 +252,12 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
   }
 
   Widget _buildRoomCard(Room room) {
+    final imageUrl = room.imageUrl.trim();
+    const placeholder = Icon(
+      Icons.meeting_room_outlined,
+      size: 42,
+      color: AppColors.primary,
+    );
     return Container(
       width: 220,
       padding: const EdgeInsets.all(14),
@@ -270,12 +276,14 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
               color: AppColors.lavender,
               borderRadius: BorderRadius.circular(16),
             ),
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.meeting_room_outlined,
-              size: 42,
-              color: AppColors.primary,
-            ),
+            clipBehavior: Clip.antiAlias,
+            child: imageUrl.isEmpty
+                ? placeholder
+                : Image.network(
+                    imageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => placeholder,
+                  ),
           ),
           const SizedBox(height: 12),
           Text(
