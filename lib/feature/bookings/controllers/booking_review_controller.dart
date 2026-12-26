@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../config/network/api_client.dart';
 import '../data/models/booking.dart';
 
@@ -41,7 +43,7 @@ enum ReviewDecisionOutcome {
 /// requires a nonblank rejection reason, and awaits confirmation before the
 /// screen closes. A conflict or timeout re-reads the row by ID: a committed
 /// decision is shown, an unresolved one keeps the input for an explicit retry.
-class BookingReviewController extends GetxController {
+class BookingReviewController extends GetxController with ReactiveRevision {
   BookingReviewController({required this.bookingId, required this.repository});
 
   /// The booking this review is for.

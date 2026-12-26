@@ -94,9 +94,7 @@ class BlackoutManagementCard extends StatelessWidget {
                   value: item.isActive,
                   activeThumbColor: AppColors.primary,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  onChanged: toggling
-                      ? null
-                      : (val) => onToggle(val),
+                  onChanged: toggling ? null : (val) => onToggle(val),
                 ),
               ],
             ),

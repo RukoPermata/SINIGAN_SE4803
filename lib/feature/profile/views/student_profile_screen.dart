@@ -57,116 +57,112 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       final auth = SessionRepository.instance;
       final vm = _viewModel;
       final user = vm.profile ?? auth.currentUser;
-          final name = user?.name ?? '';
-          final email = user?.email ?? '';
-          final nim = user?.identityNumber ?? '';
-          final program = user?.program ?? '-';
-          final initials = user?.initials ?? 'SG';
-          final notificationsEnabled = user?.notificationsEnabled ?? false;
-          final quota = user?.quota;
-          final used = quota?.used;
-          final limit = quota?.limit;
-          final remaining = quota?.remaining;
+      final name = user?.name ?? '';
+      final email = user?.email ?? '';
+      final nim = user?.identityNumber ?? '';
+      final program = user?.program ?? '-';
+      final initials = user?.initials ?? 'SG';
+      final notificationsEnabled = user?.notificationsEnabled ?? false;
+      final quota = user?.quota;
+      final used = quota?.used;
+      final limit = quota?.limit;
+      final remaining = quota?.remaining;
 
-          return Scaffold(
-            backgroundColor: AppColors.background,
-            body: SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'My Profile',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                      ),
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'My Profile',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Manage your account and preferences.',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                ProfileIdentityCard(
+                  avatar: Text(
+                    initials,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
                     ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Manage your account and preferences.',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                      ),
+                  ),
+                  name: name,
+                  subtitle: email,
+                  infoRows: [
+                    ProfileInfoRow(
+                      icon: Icons.badge_outlined,
+                      label: 'Student ID',
+                      value: nim,
                     ),
-                    const SizedBox(height: 28),
-                    ProfileIdentityCard(
-                      avatar: Text(
-                        initials,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      name: name,
-                      subtitle: email,
-                      infoRows: [
-                        ProfileInfoRow(
-                          icon: Icons.badge_outlined,
-                          label: 'Student ID',
-                          value: nim,
-                        ),
-                        ProfileInfoRow(
-                          icon: Icons.school_outlined,
-                          label: 'Program',
-                          value: program,
-                        ),
-                        const ProfileInfoRow(
-                          icon: Icons.verified_user_outlined,
-                          label: 'Status',
-                          value: 'Active Student',
-                          valueColor: AppColors.success,
-                        ),
-                      ],
+                    ProfileInfoRow(
+                      icon: Icons.school_outlined,
+                      label: 'Program',
+                      value: program,
                     ),
-                    const SizedBox(height: 20),
-                    _buildQuotaCard(
-                      used: used,
-                      limit: limit,
-                      remaining: remaining,
-                    ),
-                    const SizedBox(height: 28),
-                    const ProfileSectionTitle('Settings'),
-                    const SizedBox(height: 12),
-                    ProfileSwitchTile(
-                      icon: Icons.notifications_active_outlined,
-                      title: 'Booking Notifications',
-                      subtitle: 'Receive updates about your reservations',
-                      value: notificationsEnabled,
-                      onChanged: vm.isSaving
-                          ? (_) {}
-                          : (value) => _savePreference(vm, value),
-                    ),
-                    const SizedBox(height: 12),
-                    ProfileMenuTile(
-                      icon: Icons.language_outlined,
-                      title: 'Language',
-                      subtitle: 'English',
-                      onTap: () {},
-                    ),
-                    const SizedBox(height: 28),
-                    const ProfileSectionTitle('Account'),
-                    const SizedBox(height: 12),
-                    ProfileLogoutTile(onTap: _logout),
-                    const SizedBox(height: 20),
-                    const Center(
-                      child: Text(
-                        'SINI-GAN • Campus Room Booking',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                        ),
-                      ),
+                    const ProfileInfoRow(
+                      icon: Icons.verified_user_outlined,
+                      label: 'Status',
+                      value: 'Active Student',
+                      valueColor: AppColors.success,
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 20),
+                _buildQuotaCard(used: used, limit: limit, remaining: remaining),
+                const SizedBox(height: 28),
+                const ProfileSectionTitle('Settings'),
+                const SizedBox(height: 12),
+                ProfileSwitchTile(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Booking Notifications',
+                  subtitle: 'Receive updates about your reservations',
+                  value: notificationsEnabled,
+                  onChanged: vm.isSaving
+                      ? (_) {}
+                      : (value) => _savePreference(vm, value),
+                ),
+                const SizedBox(height: 12),
+                ProfileMenuTile(
+                  icon: Icons.language_outlined,
+                  title: 'Language',
+                  subtitle: 'English',
+                  onTap: () {},
+                ),
+                const SizedBox(height: 28),
+                const ProfileSectionTitle('Account'),
+                const SizedBox(height: 12),
+                ProfileLogoutTile(onTap: _logout),
+                const SizedBox(height: 20),
+                const Center(
+                  child: Text(
+                    'SINI-GAN • Campus Room Booking',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          );
+          ),
+        ),
+      );
     });
   }
 

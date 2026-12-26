@@ -239,101 +239,101 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       ),
       body: Obx(() {
         final controller = _viewModel;
-          final totalRooms = controller.totalRooms;
-          final activeRooms = controller.activeRooms;
-          final inactiveRooms = controller.inactiveRooms;
-          final buildings = controller.buildings;
-          final filteredRooms = controller.filteredRooms;
+        controller.revision;
+        final totalRooms = controller.totalRooms;
+        final activeRooms = controller.activeRooms;
+        final inactiveRooms = controller.inactiveRooms;
+        final buildings = controller.buildings;
+        final filteredRooms = controller.filteredRooms;
 
-          return CustomScrollView(
-            slivers: [
-              // 1. Ringkasan Statistik
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: _buildStatisticsOverview(
-                    total: totalRooms,
-                    active: activeRooms,
-                    inactive: inactiveRooms,
-                  ),
+        return CustomScrollView(
+          slivers: [
+            // 1. Ringkasan Statistik
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: _buildStatisticsOverview(
+                  total: totalRooms,
+                  active: activeRooms,
+                  inactive: inactiveRooms,
                 ),
               ),
+            ),
 
-              // 2. Kontrol Pencarian & Filter
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildSearchBar(controller),
-                      const SizedBox(height: 10),
-                      _buildFilterRow(controller, buildings),
-                    ],
-                  ),
+            // 2. Kontrol Pencarian & Filter
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSearchBar(controller),
+                    const SizedBox(height: 10),
+                    _buildFilterRow(controller, buildings),
+                  ],
                 ),
               ),
+            ),
 
-              // 3. Header Hasil / Informasi Jumlah
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Room List (${filteredRooms.length})',
-                        style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
-                      ),
-                      if (controller.hasActiveFilters)
-                        InkWell(
-                          onTap: controller.resetFilters,
-                          child: const Text(
-                            'Reset Filter',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
+            // 3. Header Hasil / Informasi Jumlah
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Room List (${filteredRooms.length})',
+                      style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
+                    ),
+                    if (controller.hasActiveFilters)
+                      InkWell(
+                        onTap: controller.resetFilters,
+                        child: const Text(
+                          'Reset Filter',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
+            ),
 
-              // 4. Daftar Kartu Ruangan atau Kondisi Kosong
-              if (filteredRooms.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _buildEmptyState(controller),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final room = filteredRooms[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: RoomManagementCard(
-                          room: room,
-                          toggling: _pendingToggles.contains(room.id),
-                          onToggle: (val) => _setRoomActive(room, val),
-                          onEdit: () => _showRoomFormModal(room: room),
-                          onDelete: () => _confirmDeleteRoom(room),
-                        ),
-                      );
-                    }, childCount: filteredRooms.length),
-                  ),
+            // 4. Daftar Kartu Ruangan atau Kondisi Kosong
+            if (filteredRooms.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _buildEmptyState(controller),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final room = filteredRooms[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: RoomManagementCard(
+                        room: room,
+                        toggling: _pendingToggles.contains(room.id),
+                        onToggle: (val) => _setRoomActive(room, val),
+                        onEdit: () => _showRoomFormModal(room: room),
+                        onDelete: () => _confirmDeleteRoom(room),
+                      ),
+                    );
+                  }, childCount: filteredRooms.length),
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+          ],
+        );
+      }),
     );
   }
 

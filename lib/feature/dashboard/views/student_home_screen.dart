@@ -12,6 +12,5 @@ class StudentHomeScreen extends StatelessWidget {
   const StudentHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const AppShell(role: UserRole.student);
+  Widget build(BuildContext context) => const AppShell(role: UserRole.student);
 }

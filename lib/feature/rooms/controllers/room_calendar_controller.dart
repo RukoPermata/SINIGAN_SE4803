@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../core/helper/date_time_utils.dart';
 import '../../rooms/data/models/availability.dart';
 
@@ -36,7 +38,7 @@ enum SlotState {
 /// Holds the selected WIB day and derives every slot from the confirmed
 /// occupancy projection. Unknown, loading, stale or failed availability never
 /// enables a slot, and the selected day survives errors and retries.
-class RoomCalendarController extends GetxController {
+class RoomCalendarController extends GetxController with ReactiveRevision {
   RoomCalendarController({
     required this.roomId,
     required this.repository,

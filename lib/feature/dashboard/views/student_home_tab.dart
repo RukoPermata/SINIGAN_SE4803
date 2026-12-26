@@ -6,6 +6,7 @@ import '../../../config/theme/app_text_styles.dart';
 import '../../../core/resource/widgets/app_logo.dart';
 import '../../rooms/data/models/room.dart';
 import '../../shared/views/app_navigation.dart';
+import '../../rooms/bindings/room_binding.dart';
 import '../../rooms/views/room_detail_screen.dart';
 import '../controllers/student_home_controller.dart';
 
@@ -27,9 +28,20 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
 
   void _openCatalog() => AppShellScope.of(context).selectTab('Explore');
 
+  void _openDetail(BuildContext context, Room room) {
+    RoomBinding.registerDetail(roomId: room.id);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => RoomDetailScreen(roomId: room.id)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Obx(() => _buildContent(_controller));
+    return Obx(() {
+      _controller.revision;
+      return _buildContent(_controller);
+    });
   }
 
   Widget _buildContent(StudentHomeTabController controller) {
@@ -68,13 +80,7 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
                           itemBuilder: (context, index) {
                             return InkWell(
                               borderRadius: BorderRadius.circular(20),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      RoomDetailScreen(roomId: rooms[index].id),
-                                ),
-                              ),
+                              onTap: () => _openDetail(context, rooms[index]),
                               child: _buildRoomCard(rooms[index]),
                             );
                           },

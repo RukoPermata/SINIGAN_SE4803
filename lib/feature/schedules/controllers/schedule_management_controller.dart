@@ -1,12 +1,15 @@
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../data/repositories/room_repository.dart';
 import '../../../data/repositories/schedule_repository.dart';
 import '../../rooms/data/models/room.dart';
 import '../data/models/blackout_period.dart';
 import '../data/models/regular_schedule.dart';
 
-class ScheduleManagementController extends GetxController {
+class ScheduleManagementController extends GetxController
+    with ReactiveRevision {
   ScheduleManagementController({
     ScheduleRepository? schedules,
     RoomRepository? rooms,

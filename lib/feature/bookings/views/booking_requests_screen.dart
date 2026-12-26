@@ -36,7 +36,6 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => BookingReviewScreen(bookingId: booking.id),
-
       ),
     );
     // A confirmed decision is published by the repository, so the queue is
@@ -61,6 +60,7 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
   Widget build(BuildContext context) {
     return Obx(() {
       final controller = _controller;
+      controller.revision;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Booking Requests'),

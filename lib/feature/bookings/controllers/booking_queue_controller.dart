@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../core/helper/date_time_utils.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../data/models/booking.dart';
@@ -40,7 +42,7 @@ enum BookingQueueState {
 /// empty queue from a failed read, and offers a retry for both. The role guard
 /// keeps the queue admin-only: a student session sees no rows and cannot
 /// trigger a queue read.
-class BookingQueueController extends GetxController {
+class BookingQueueController extends GetxController with ReactiveRevision {
   BookingQueueController({
     required this.repository,
     bool Function()? readIsAdmin,

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../core/helper/date_time_utils.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../../bookings/data/models/booking.dart';
@@ -64,7 +66,7 @@ enum InspectionQueueState {
 /// row's real room target to the card. It holds no local completion set and no
 /// guessed score: a record is complete only when the persisted inspection
 /// status says so, and the role guard keeps the queue admin-only.
-class InspectionQueueController extends GetxController {
+class InspectionQueueController extends GetxController with ReactiveRevision {
   InspectionQueueController({
     required this.repository,
     bool Function()? readIsAdmin,

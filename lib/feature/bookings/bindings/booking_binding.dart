@@ -47,9 +47,7 @@ class BookingBinding {
     if (Get.isRegistered<AdminDashboardController>()) {
       return Get.find<AdminDashboardController>();
     }
-    final controller = AdminDashboardController(
-      repository: registerBookings(),
-    );
+    final controller = AdminDashboardController(repository: registerBookings());
     Get.put<AdminDashboardController>(controller, permanent: true);
     return controller;
   }

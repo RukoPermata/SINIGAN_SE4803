@@ -6,6 +6,7 @@ import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
 import '../../schedules/data/models/regular_schedule.dart';
 import '../../bookings/bindings/booking_binding.dart';
+import '../bindings/room_binding.dart';
 import '../controllers/room_detail_view_model.dart';
 import '../data/models/room.dart';
 import '../../bookings/views/booking_form_screen.dart';
@@ -24,7 +25,10 @@ class RoomDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = Get.find<RoomDetailViewModel>();
-    return Obx(() => _buildBody(context, viewModel));
+    return Obx(() {
+      viewModel.revision;
+      return _buildBody(context, viewModel);
+    });
   }
 
   Widget _buildBody(BuildContext context, RoomDetailViewModel viewModel) {
@@ -466,6 +470,11 @@ class RoomDetailScreen extends StatelessWidget {
     );
   }
 
+  void _openCalendar(Room room) {
+    RoomBinding.registerCalendar(roomId: room.id);
+    Get.to(() => RoomCalendarScreen(room: room));
+  }
+
   void _openBookingForm(Room room) {
     final today = CampusTime.wibNow();
     BookingBinding.registerForm(
@@ -491,7 +500,7 @@ class RoomDetailScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => Get.to(() => RoomCalendarScreen(room: room)),
+                  onPressed: () => _openCalendar(room),
                   icon: const Icon(Icons.calendar_month_outlined, size: 18),
                   label: const Text('Check Free Hours'),
                   style: OutlinedButton.styleFrom(

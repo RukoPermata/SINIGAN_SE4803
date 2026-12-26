@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../config/network/api_transport.dart';
 import '../../../data/repositories/booking_repository.dart';
 import '../../../data/services/submission_store.dart';
@@ -56,7 +58,7 @@ enum BookingHistoryState {
 /// original key, so a lost reply can be reconciled from history without
 /// opening the form again — even when the list is empty or the room is now
 /// inactive. Recovery never runs automatically.
-class BookingHistoryController extends GetxController {
+class BookingHistoryController extends GetxController with ReactiveRevision {
   BookingHistoryController({
     BookingHistoryRepository? repository,
     BookingRecoveryRepository? recovery,

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../core/helper/date_time_utils.dart';
 import '../../schedules/data/models/regular_schedule.dart';
 import '../data/models/room.dart';
@@ -40,7 +42,7 @@ enum RoomDetailState {
 /// route's [roomId] and this model resolves the current room and today's
 /// active WIB weekday classes from the confirmed repositories. Each instance
 /// is scoped to its own route, so two open details never share state.
-class RoomDetailViewModel extends GetxController {
+class RoomDetailViewModel extends GetxController with ReactiveRevision {
   RoomDetailViewModel({required this.roomId, required this.repository});
 
   final String roomId;

@@ -53,88 +53,89 @@ class _ScheduleManagementScreenState extends State<ScheduleManagementScreen>
   Widget build(BuildContext context) {
     return Obx(() {
       final controller = _controller;
+      // Subscribe to the controller's revisions (repositories are converted later).
+      controller.revision;
       final regularSchedules = controller.regularSchedules;
       final blackoutPeriods = controller.blackoutPeriods;
       final rooms = controller.rooms;
 
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          appBar: AppBar(
-            backgroundColor: AppColors.surface,
-            elevation: 0,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Schedule & Date Blocks',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  'Manage class schedules & room blackout dates',
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            automaticallyImplyLeading: false,
-            bottom: TabBar(
-              controller: _tabController,
-              indicatorColor: AppColors.primary,
-              indicatorWeight: 3,
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.textSecondary,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-              tabs: [
-                Tab(
-                  icon: const Icon(Icons.calendar_today_outlined, size: 20),
-                  text: 'Class Schedules (${regularSchedules.length})',
-                ),
-                Tab(
-                  icon: const Icon(Icons.block_outlined, size: 20),
-                  text: 'Date Blocks (${blackoutPeriods.length})',
-                ),
-              ],
-            ),
-          ),
-          body: TabBarView(
-            controller: _tabController,
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          elevation: 0,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildRegularSchedulesTab(controller, rooms),
-              _buildBlackoutPeriodsTab(controller, rooms),
+              const Text(
+                'Schedule & Date Blocks',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                'Manage class schedules & room blackout dates',
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            heroTag: 'schedule_management_fab',
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            elevation: 4,
-            icon: Icon(
-              _tabController.index == 0 ? Icons.add : Icons.add_moderator,
-              size: 20,
+          automaticallyImplyLeading: false,
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: AppColors.primary,
+            indicatorWeight: 3,
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.textSecondary,
+            labelStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
             ),
-            label: Text(
-              _tabController.index == 0 ? 'Add Schedule' : 'Block Dates',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            onPressed: () {
-              if (_tabController.index == 0) {
-                _showAddScheduleDialog(rooms);
-              } else {
-                _showAddBlackoutDialog(rooms);
-              }
-            },
+            tabs: [
+              Tab(
+                icon: const Icon(Icons.calendar_today_outlined, size: 20),
+                text: 'Class Schedules (${regularSchedules.length})',
+              ),
+              Tab(
+                icon: const Icon(Icons.block_outlined, size: 20),
+                text: 'Date Blocks (${blackoutPeriods.length})',
+              ),
+            ],
           ),
-        );
-      },
-    );
+        ),
+        body: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildRegularSchedulesTab(controller, rooms),
+            _buildBlackoutPeriodsTab(controller, rooms),
+          ],
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          heroTag: 'schedule_management_fab',
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          icon: Icon(
+            _tabController.index == 0 ? Icons.add : Icons.add_moderator,
+            size: 20,
+          ),
+          label: Text(
+            _tabController.index == 0 ? 'Add Schedule' : 'Block Dates',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          onPressed: () {
+            if (_tabController.index == 0) {
+              _showAddScheduleDialog(rooms);
+            } else {
+              _showAddBlackoutDialog(rooms);
+            }
+          },
+        ),
+      );
+    });
   }
 
   // ===========================================================================

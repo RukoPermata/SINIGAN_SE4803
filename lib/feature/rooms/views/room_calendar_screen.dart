@@ -48,6 +48,7 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
   Widget build(BuildContext context) {
     return Obx(() {
       final controller = _controller;
+      controller.revision;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Check Free Hours'),

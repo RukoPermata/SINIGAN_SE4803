@@ -42,6 +42,7 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
   Widget build(BuildContext context) {
     return Obx(() {
       final controller = _controller;
+      controller.revision;
       return DefaultTabController(
         length: InspectionQueueSection.values.length,
         child: Scaffold(

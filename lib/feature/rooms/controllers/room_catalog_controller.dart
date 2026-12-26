@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../data/models/room.dart';
 
 /// Confirmed room catalog plus the load state the catalog needs to render.
@@ -38,7 +40,7 @@ enum RoomCatalogState {
 ///
 /// Holds search, floor, status and capacity filters and derives the visible
 /// room list and the catalog state. The screen only renders what this exposes.
-class RoomCatalogController extends GetxController {
+class RoomCatalogController extends GetxController with ReactiveRevision {
   RoomCatalogController(this._store);
 
   final RoomCatalogRepository _store;

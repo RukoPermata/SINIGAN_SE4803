@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../core/helper/date_time_utils.dart';
 import '../../bookings/data/models/booking.dart';
 
@@ -23,7 +25,7 @@ abstract interface class AdminDashboardRepository {
 /// what these getters say. Counts are derived from the confirmed records —
 /// never from a filtered subset and never from a second fetch — and the
 /// "today" bucket uses the campus (WIB) day.
-class AdminDashboardController extends GetxController {
+class AdminDashboardController extends GetxController with ReactiveRevision {
   AdminDashboardController({required this.repository});
 
   /// The confirmed booking owner every count is derived from.

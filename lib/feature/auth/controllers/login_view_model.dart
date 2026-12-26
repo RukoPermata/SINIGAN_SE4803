@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import 'auth_session.dart';
 
 /// ViewModel for the login form: validation, pending state, the confirmed
@@ -9,7 +11,7 @@ import 'auth_session.dart';
 /// State is reactive ([Rx]) so the view observes it with `Obx`. The form's
 /// own input (the text controllers, the obscured-password flag) lives here
 /// too, so the screen is a [StatelessWidget] resolved from the GetX container.
-class LoginViewModel extends GetxController {
+class LoginViewModel extends GetxController with ReactiveRevision {
   LoginViewModel(this._session);
 
   final AuthSession _session;
@@ -36,7 +38,8 @@ class LoginViewModel extends GetxController {
     return null;
   }
 
-  void toggleObscurePassword() => obscurePassword.value = !obscurePassword.value;
+  void toggleObscurePassword() =>
+      obscurePassword.value = !obscurePassword.value;
 
   /// Submits the current form input. Returns the confirmed role on success,
   /// null on validation/network error.

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../config/network/api_client.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../bookings/data/models/booking.dart';
@@ -84,7 +86,7 @@ enum InspectionDecisionOutcome {
 ///   or a lost reply rereads by ID — showing a final decision as final, or
 ///   requiring a redisplay and an explicit new decision. Nothing is ever
 ///   resubmitted automatically.
-class InspectionDetailController extends GetxController {
+class InspectionDetailController extends GetxController with ReactiveRevision {
   InspectionDetailController({
     required this.bookingId,
     required this.repository,

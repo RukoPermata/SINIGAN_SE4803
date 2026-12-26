@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import 'auth_session.dart';
 
 /// ViewModel for student registration: validation, pending state, the
@@ -8,7 +10,7 @@ import 'auth_session.dart';
 ///
 /// State is reactive ([Rx]) so views observe it with `Obx`; the controller is
 /// resolved from the GetX container rather than injected through the widget.
-class RegisterViewModel extends GetxController {
+class RegisterViewModel extends GetxController with ReactiveRevision {
   RegisterViewModel(this._session);
 
   final AuthSession _session;
@@ -49,7 +51,8 @@ class RegisterViewModel extends GetxController {
     return null;
   }
 
-  void toggleObscurePassword() => obscurePassword.value = !obscurePassword.value;
+  void toggleObscurePassword() =>
+      obscurePassword.value = !obscurePassword.value;
 
   /// Submits the current form input. Returns the confirmed role on success,
   /// null on validation/network error.

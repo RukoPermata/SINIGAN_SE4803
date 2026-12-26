@@ -114,6 +114,7 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
   Widget build(BuildContext context) {
     return Obx(() {
       final controller = _controller;
+      controller.revision;
       final presentation = controller.presentation;
       if (presentation == null) return _buildMissing();
       return _buildScaffold(controller, presentation);

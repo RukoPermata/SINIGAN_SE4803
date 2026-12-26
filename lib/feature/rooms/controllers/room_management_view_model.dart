@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../data/models/room.dart';
 
 /// The room cache and confirmed writes used by management.
@@ -14,7 +16,7 @@ abstract interface class RoomManagementRepository {
 }
 
 /// Owns room management filters and exposes confirmed repository state.
-class RoomManagementViewModel extends GetxController {
+class RoomManagementViewModel extends GetxController with ReactiveRevision {
   RoomManagementViewModel(this._repository);
 
   final RoomManagementRepository _repository;

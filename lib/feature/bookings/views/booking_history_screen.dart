@@ -26,6 +26,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
   Widget build(BuildContext context) {
     return Obx(() {
       final controller = _controller;
+      controller.revision;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Booking History'),

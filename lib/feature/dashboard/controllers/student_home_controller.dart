@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../data/repositories/room_repository.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../../rooms/controllers/room_catalog_controller.dart';
@@ -10,7 +12,7 @@ import '../../rooms/data/models/room.dart';
 ///
 /// Derives the greeting from the confirmed session identity and the floor
 /// chips from the shared catalog, so no name or floor list is hardcoded here.
-class StudentHomeTabController extends GetxController {
+class StudentHomeTabController extends GetxController with ReactiveRevision {
   StudentHomeTabController({
     RoomCatalogRepository? store,
     String Function()? readName,

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../data/models/room.dart';
+import '../bindings/room_binding.dart';
 import '../controllers/room_catalog_controller.dart';
 import 'widgets/room_card.dart';
 import 'room_detail_screen.dart';
@@ -25,7 +26,10 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(() => _buildBody(_controller));
+    return Obx(() {
+      _controller.revision;
+      return _buildBody(_controller);
+    });
   }
 
   Widget _buildBody(RoomCatalogController controller) {
@@ -124,12 +128,14 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final room = rooms[index];
-        return RoomCard(
-          room: room,
-          onTap: () => Get.to(() => RoomDetailScreen(roomId: room.id)),
-        );
+        return RoomCard(room: room, onTap: () => _openDetail(room));
       },
     );
+  }
+
+  void _openDetail(Room room) {
+    RoomBinding.registerDetail(roomId: room.id);
+    Get.to(() => RoomDetailScreen(roomId: room.id));
   }
 
   Widget _buildRefreshFailed(RoomCatalogController controller) {

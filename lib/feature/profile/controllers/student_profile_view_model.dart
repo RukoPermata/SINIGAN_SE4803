@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../data/models/user_profile.dart';
 import '../../../data/repositories/session_repository.dart';
 
@@ -7,7 +9,7 @@ import '../../../data/repositories/session_repository.dart';
 /// notification preference through the captured session.
 ///
 /// State is reactive ([Rx]) so the view observes it with `Obx`.
-class StudentProfileViewModel extends GetxController {
+class StudentProfileViewModel extends GetxController with ReactiveRevision {
   StudentProfileViewModel({
     required this.readProfile,
     required this.fetchProfile,

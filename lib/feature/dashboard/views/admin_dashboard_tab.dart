@@ -34,7 +34,6 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
       context,
       MaterialPageRoute(
         builder: (_) => BookingReviewScreen(bookingId: booking.id),
-
       ),
     );
     // A confirmed decision is published by the repository, so the counts are
@@ -58,7 +57,10 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
           ),
         ],
       ),
-      body: Obx(() => _buildDashboardContent(_controller)),
+      body: Obx(() {
+        _controller.revision;
+        return _buildDashboardContent(_controller);
+      }),
     );
   }
 

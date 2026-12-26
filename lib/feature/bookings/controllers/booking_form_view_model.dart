@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../../core/resource/reactive_revision.dart';
+
 import '../../../config/network/api_transport.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../data/repositories/session_repository.dart'
@@ -77,7 +79,7 @@ enum BookingSubmitOutcome {
 /// reconciles that attempt by key instead of treating it as a fresh
 /// availability check — so a retry still works when the room no longer accepts
 /// new bookings.
-class BookingFormViewModel extends GetxController {
+class BookingFormViewModel extends GetxController with ReactiveRevision {
   BookingFormViewModel({
     required this.roomId,
     required this.repository,

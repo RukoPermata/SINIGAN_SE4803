@@ -151,7 +151,10 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(() => _buildScaffold(_controller));
+    return Obx(() {
+      _controller.revision;
+      return _buildScaffold(_controller);
+    });
   }
 
   Widget _buildScaffold(BookingFormViewModel controller) {

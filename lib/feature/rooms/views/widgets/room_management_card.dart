@@ -230,9 +230,7 @@ class RoomManagementCard extends StatelessWidget {
                       activeTrackColor: AppColors.successLight,
                       inactiveThumbColor: AppColors.error,
                       inactiveTrackColor: AppColors.errorLight,
-                      onChanged: toggling
-                          ? null
-                          : (val) => onToggle(val),
+                      onChanged: toggling ? null : (val) => onToggle(val),
                     ),
                     Text(
                       room.isActive ? 'Active' : 'Inactive',
