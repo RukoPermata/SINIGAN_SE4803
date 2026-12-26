@@ -125,24 +125,25 @@ class InspectionDetailController extends GetxController {
   // DISPLAYED EVIDENCE
   // ==========================================
 
-  String? _displayedRevision;
+  final RxnString _displayedRevision = RxnString();
 
   /// The evidence revision the screen is currently displaying, or null when
   /// the record has no proven pair.
-  String? get displayedRevision => _displayedRevision;
+  String? get displayedRevision => _displayedRevision.value;
 
-  EvidenceImageState _beforeState = EvidenceImageState.loading;
-  EvidenceImageState _afterState = EvidenceImageState.loading;
+  final Rx<EvidenceImageState> _beforeState = EvidenceImageState.loading.obs;
+  final Rx<EvidenceImageState> _afterState = EvidenceImageState.loading.obs;
 
-  EvidenceImageState get beforeState => _beforeState;
-  EvidenceImageState get afterState => _afterState;
+  EvidenceImageState get beforeState => _beforeState.value;
+  EvidenceImageState get afterState => _afterState.value;
 
-  int _beforeAttempt = 0;
-  int _afterAttempt = 0;
+  final RxInt _beforeAttempt = 0.obs;
+  final RxInt _afterAttempt = 0.obs;
 
   /// Retry counter per side; a bump rebuilds that image.
-  int attemptFor(InspectionPhotoSide side) =>
-      side == InspectionPhotoSide.before ? _beforeAttempt : _afterAttempt;
+  int attemptFor(InspectionPhotoSide side) => side == InspectionPhotoSide.before
+      ? _beforeAttempt.value
+      : _afterAttempt.value;
 
   /// The URL currently shown for one side, or null when the pair is missing.
   String? photoUrl(InspectionPhotoSide side) {
@@ -160,13 +161,13 @@ class InspectionDetailController extends GetxController {
 
   /// True when both images of the displayed revision have displayed.
   bool get bothImagesDisplayed =>
-      _beforeState == EvidenceImageState.loaded &&
-      _afterState == EvidenceImageState.loaded;
+      _beforeState.value == EvidenceImageState.loaded &&
+      _afterState.value == EvidenceImageState.loaded;
 
   /// True when the displayed pair is proven and belongs to one revision.
   bool get hasDisplayedPair =>
-      _displayedRevision != null &&
-      _displayedRevision == booking?.provenEvidenceRevision;
+      _displayedRevision.value != null &&
+      _displayedRevision.value == booking?.provenEvidenceRevision;
 
   /// True when the decision buttons are enabled.
   ///
@@ -174,7 +175,7 @@ class InspectionDetailController extends GetxController {
   /// displayed pair is proven and whose two images have both displayed from
   /// that one revision. A missing analysis never blocks it.
   bool get canSubmitDecision {
-    if (_submitting) return false;
+    if (_submitting.value) return false;
     final current = presentation;
     if (current == null || !current.canDecide) return false;
     if (!hasDisplayedPair) return false;
@@ -192,8 +193,8 @@ class InspectionDetailController extends GetxController {
     if (!hasDisplayedPair) {
       return 'Awaiting evidence: the server has not confirmed this photo pair.';
     }
-    if (_beforeState == EvidenceImageState.failed ||
-        _afterState == EvidenceImageState.failed) {
+    if (_beforeState.value == EvidenceImageState.failed ||
+        _afterState.value == EvidenceImageState.failed) {
       return 'Retry the photo that failed to load before deciding.';
     }
     if (!bothImagesDisplayed) {
@@ -213,16 +214,15 @@ class InspectionDetailController extends GetxController {
     required String url,
   }) {
     if (_closed) return;
-    if (revision != _displayedRevision) return;
+    if (revision != _displayedRevision.value) return;
     if (photoUrl(side) != url) return;
     if (side == InspectionPhotoSide.before) {
-      if (_beforeState == EvidenceImageState.loaded) return;
-      _beforeState = EvidenceImageState.loaded;
+      if (_beforeState.value == EvidenceImageState.loaded) return;
+      _beforeState.value = EvidenceImageState.loaded;
     } else {
-      if (_afterState == EvidenceImageState.loaded) return;
-      _afterState = EvidenceImageState.loaded;
+      if (_afterState.value == EvidenceImageState.loaded) return;
+      _afterState.value = EvidenceImageState.loaded;
     }
-    update();
   }
 
   /// Reports that one image failed to load: the side is not proof, and the
@@ -233,16 +233,15 @@ class InspectionDetailController extends GetxController {
     required String url,
   }) {
     if (_closed) return;
-    if (revision != _displayedRevision) return;
+    if (revision != _displayedRevision.value) return;
     if (photoUrl(side) != url) return;
     if (side == InspectionPhotoSide.before) {
-      if (_beforeState == EvidenceImageState.failed) return;
-      _beforeState = EvidenceImageState.failed;
+      if (_beforeState.value == EvidenceImageState.failed) return;
+      _beforeState.value = EvidenceImageState.failed;
     } else {
-      if (_afterState == EvidenceImageState.failed) return;
-      _afterState = EvidenceImageState.failed;
+      if (_afterState.value == EvidenceImageState.failed) return;
+      _afterState.value = EvidenceImageState.failed;
     }
-    update();
   }
 
   /// Retries one failed image: the side goes back to loading and the image is
@@ -250,22 +249,21 @@ class InspectionDetailController extends GetxController {
   void retryImage(InspectionPhotoSide side) {
     if (_closed) return;
     if (side == InspectionPhotoSide.before) {
-      _beforeAttempt++;
-      _beforeState = EvidenceImageState.loading;
+      _beforeAttempt.value++;
+      _beforeState.value = EvidenceImageState.loading;
     } else {
-      _afterAttempt++;
-      _afterState = EvidenceImageState.loading;
+      _afterAttempt.value++;
+      _afterState.value = EvidenceImageState.loading;
     }
-    update();
   }
 
   /// Resets both display checks so the current pair must be shown again.
   void _resetDisplayChecks({bool rebuildImages = true}) {
-    _beforeState = EvidenceImageState.loading;
-    _afterState = EvidenceImageState.loading;
+    _beforeState.value = EvidenceImageState.loading;
+    _afterState.value = EvidenceImageState.loading;
     if (rebuildImages) {
-      _beforeAttempt++;
-      _afterAttempt++;
+      _beforeAttempt.value++;
+      _afterAttempt.value++;
     }
   }
 
@@ -273,8 +271,8 @@ class InspectionDetailController extends GetxController {
   /// the pair changed.
   void _syncEvidence() {
     final current = booking?.provenEvidenceRevision;
-    if (current == _displayedRevision) return;
-    _displayedRevision = current;
+    if (current == _displayedRevision.value) return;
+    _displayedRevision.value = current;
     _resetDisplayChecks();
   }
 
@@ -282,35 +280,36 @@ class InspectionDetailController extends GetxController {
   // NOTES AND SUBMISSION
   // ==========================================
 
-  String _notes = '';
+  final RxString _notes = ''.obs;
 
   /// The inspection note the admin typed; kept across a failure.
-  String get notes => _notes;
+  String get notes => _notes.value;
 
   void setNotes(String value) {
-    if (_notes == value) return;
-    _notes = value;
+    if (_notes.value == value) return;
+    _notes.value = value;
     update();
   }
 
-  bool _submitting = false;
+  final RxBool _submitting = false.obs;
 
   /// True while a decision is awaiting the server.
-  bool get isSubmitting => _submitting;
+  bool get isSubmitting => _submitting.value;
 
-  InspectionDecisionOutcome? _lastOutcome;
-  String? _lastError;
+  final Rxn<InspectionDecisionOutcome> _lastOutcome =
+      Rxn<InspectionDecisionOutcome>();
+  final RxnString _lastError = RxnString();
 
   /// Outcome of the last decision attempt, or null before the first one.
-  InspectionDecisionOutcome? get lastOutcome => _lastOutcome;
+  InspectionDecisionOutcome? get lastOutcome => _lastOutcome.value;
 
   /// Message of the last refusal or unresolved outcome.
-  String? get lastError => _lastError;
+  String? get lastError => _lastError.value;
 
   /// True once a reread showed a persisted decision that this attempt did not
   /// record (another admin, or a committed reply that was lost).
   bool get decidedElsewhere =>
-      _lastOutcome == InspectionDecisionOutcome.alreadyDecided;
+      _lastOutcome.value == InspectionDecisionOutcome.alreadyDecided;
 
   /// Records a decision with the displayed evidence revision.
   ///
@@ -321,27 +320,24 @@ class InspectionDetailController extends GetxController {
   Future<InspectionDecisionOutcome> submitDecision(
     String inspectionStatus,
   ) async {
-    if (_submitting) return InspectionDecisionOutcome.blocked;
+    if (_submitting.value) return InspectionDecisionOutcome.blocked;
     if (inspectionStatus != 'verified' && inspectionStatus != 'flagged') {
-      _lastError = 'Unknown inspection status.';
-      _lastOutcome = InspectionDecisionOutcome.blocked;
-      update();
+      _lastError.value = 'Unknown inspection status.';
+      _lastOutcome.value = InspectionDecisionOutcome.blocked;
       return InspectionDecisionOutcome.blocked;
     }
     final current = presentation;
-    final revision = _displayedRevision;
+    final revision = _displayedRevision.value;
     if (current == null || !canSubmitDecision || revision == null) {
-      _lastError = blockedReason;
-      _lastOutcome = InspectionDecisionOutcome.blocked;
-      update();
+      _lastError.value = blockedReason;
+      _lastOutcome.value = InspectionDecisionOutcome.blocked;
       return InspectionDecisionOutcome.blocked;
     }
 
-    final trimmedNotes = _notes.trim();
-    _submitting = true;
-    _lastOutcome = null;
-    _lastError = null;
-    update();
+    final trimmedNotes = _notes.value.trim();
+    _submitting.value = true;
+    _lastOutcome.value = null;
+    _lastError.value = null;
     try {
       await repository.inspectWithEvidence(
         bookingId,
@@ -349,46 +345,45 @@ class InspectionDetailController extends GetxController {
         evidenceRevision: revision,
         notes: trimmedNotes.isEmpty ? null : trimmedNotes,
       );
-      _lastOutcome = InspectionDecisionOutcome.confirmed;
+      _lastOutcome.value = InspectionDecisionOutcome.confirmed;
       return InspectionDecisionOutcome.confirmed;
     } on SessionSuperseded {
-      _lastOutcome = null;
+      _lastOutcome.value = null;
       rethrow;
     } on ApiException catch (error) {
-      _lastError = error.toString();
+      _lastError.value = error.toString();
       if (_isAmbiguous(error) || _isConflict(error)) {
         // Never resubmit automatically: reread by ID first. A 409 means the
         // server's evidence or decision moved on, so the reread tells which.
         final reread = await repository.rereadBooking(bookingId);
         final resolved = reread ?? booking;
         if (resolved != null && resolved.inspectionStatus != 'pending') {
-          _lastOutcome = InspectionDecisionOutcome.alreadyDecided;
+          _lastOutcome.value = InspectionDecisionOutcome.alreadyDecided;
           return InspectionDecisionOutcome.alreadyDecided;
         }
         // Still pending: the displayed pair is no longer trusted, so both
         // images must be displayed again for an explicit new decision.
-        _displayedRevision = resolved?.provenEvidenceRevision;
+        _displayedRevision.value = resolved?.provenEvidenceRevision;
         _resetDisplayChecks();
-        _lastOutcome = InspectionDecisionOutcome.unresolved;
+        _lastOutcome.value = InspectionDecisionOutcome.unresolved;
         return InspectionDecisionOutcome.unresolved;
       }
-      _lastOutcome = InspectionDecisionOutcome.refused;
+      _lastOutcome.value = InspectionDecisionOutcome.refused;
       return InspectionDecisionOutcome.refused;
     } catch (error) {
-      _lastError = error.toString();
+      _lastError.value = error.toString();
       final reread = await repository.rereadBooking(bookingId);
       final resolved = reread ?? booking;
       if (resolved != null && resolved.inspectionStatus != 'pending') {
-        _lastOutcome = InspectionDecisionOutcome.alreadyDecided;
+        _lastOutcome.value = InspectionDecisionOutcome.alreadyDecided;
         return InspectionDecisionOutcome.alreadyDecided;
       }
-      _displayedRevision = resolved?.provenEvidenceRevision;
+      _displayedRevision.value = resolved?.provenEvidenceRevision;
       _resetDisplayChecks();
-      _lastOutcome = InspectionDecisionOutcome.unresolved;
+      _lastOutcome.value = InspectionDecisionOutcome.unresolved;
       return InspectionDecisionOutcome.unresolved;
     } finally {
-      _submitting = false;
-      if (!_closed) update();
+      _submitting.value = false;
     }
   }
 

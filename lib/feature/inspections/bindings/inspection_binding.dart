@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../data/repositories/booking_repository.dart';
 import '../../../data/repositories/room_repository.dart';
@@ -11,18 +12,28 @@ import '../controllers/inspection_queue_controller.dart';
 class InspectionBinding {
   const InspectionBinding._();
 
-  /// Route-local admin inspection queue reading the confirmed booking owner
-  /// and the room owner for the real target layout.
-  static InspectionQueueController queueController() =>
-      InspectionQueueController(repository: _InspectionRepositoryAdapter());
+  /// Registers the admin inspection queue for the shell's lifetime.
+  static InspectionQueueController registerQueue() {
+    if (Get.isRegistered<InspectionQueueController>()) {
+      return Get.find<InspectionQueueController>();
+    }
+    final controller = InspectionQueueController(
+      repository: _InspectionRepositoryAdapter(),
+    );
+    Get.put<InspectionQueueController>(controller, permanent: true);
+    return controller;
+  }
 
   /// Route-local inspection detail resolving one booking by ID and sending
   /// the decision with the evidence revision that was displayed.
-  static InspectionDetailController detailController(String bookingId) =>
-      InspectionDetailController(
-        bookingId: bookingId,
-        repository: _InspectionRepositoryAdapter(),
-      );
+  static InspectionDetailController registerDetail(String bookingId) {
+    final controller = InspectionDetailController(
+      bookingId: bookingId,
+      repository: _InspectionRepositoryAdapter(),
+    );
+    Get.put<InspectionDetailController>(controller);
+    return controller;
+  }
 }
 
 /// Adapts the booking and room owners to the narrow inspection contracts.

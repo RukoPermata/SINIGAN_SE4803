@@ -7,7 +7,6 @@ import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
 import '../../../data/repositories/session_repository.dart';
-import '../bindings/inspection_binding.dart';
 import '../controllers/inspection_detail_controller.dart';
 import '../controllers/inspection_presentation.dart';
 
@@ -20,17 +19,10 @@ import '../controllers/inspection_presentation.dart';
 /// nothing about the stored analysis is presented as a score, a model name or a
 /// verification. Manual review works without any analysis.
 class RoomConditionDetailScreen extends StatefulWidget {
-  const RoomConditionDetailScreen({
-    super.key,
-    required this.bookingId,
-    this.viewModel,
-  });
+  const RoomConditionDetailScreen({super.key, required this.bookingId});
 
   /// ID of the booking under inspection.
   final String bookingId;
-
-  /// Injected route-local model; defaults to the production binding.
-  final InspectionDetailController? viewModel;
 
   @override
   State<RoomConditionDetailScreen> createState() =>
@@ -38,27 +30,19 @@ class RoomConditionDetailScreen extends StatefulWidget {
 }
 
 class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
-  late final InspectionDetailController _controller;
-  late final bool _ownsController;
+  late final InspectionDetailController _controller =
+      Get.find<InspectionDetailController>();
   late final TextEditingController _notesController;
 
   @override
   void initState() {
     super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller =
-        widget.viewModel ??
-        InspectionBinding.detailController(widget.bookingId);
     _notesController = TextEditingController(text: _controller.notes);
   }
 
   @override
   void dispose() {
     _notesController.dispose();
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
     super.dispose();
   }
 
@@ -128,16 +112,12 @@ class _RoomConditionDetailScreenState extends State<RoomConditionDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<InspectionDetailController>(
-      key: ObjectKey(_controller),
-      init: _controller,
-      global: false,
-      builder: (controller) {
-        final presentation = controller.presentation;
-        if (presentation == null) return _buildMissing();
-        return _buildScaffold(controller, presentation);
-      },
-    );
+    return Obx(() {
+      final controller = _controller;
+      final presentation = controller.presentation;
+      if (presentation == null) return _buildMissing();
+      return _buildScaffold(controller, presentation);
+    });
   }
 
   Widget _buildMissing() {

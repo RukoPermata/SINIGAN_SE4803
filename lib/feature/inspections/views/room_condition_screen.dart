@@ -17,36 +17,18 @@ import 'widgets/condition_inspection_card.dart';
 /// are separate lists, and each card shows the persisted status and the real
 /// room target instead of a guessed score.
 class RoomConditionScreen extends StatefulWidget {
-  const RoomConditionScreen({super.key, this.viewModel});
-
-  /// Injected route-local model; defaults to the production binding.
-  final InspectionQueueController? viewModel;
+  const RoomConditionScreen({super.key});
 
   @override
   State<RoomConditionScreen> createState() => _RoomConditionScreenState();
 }
 
 class _RoomConditionScreenState extends State<RoomConditionScreen> {
-  late final InspectionQueueController _controller;
-  late final bool _ownsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller = widget.viewModel ?? InspectionBinding.queueController();
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
-    super.dispose();
-  }
+  late final InspectionQueueController _controller =
+      Get.find<InspectionQueueController>();
 
   void _openDetail(BuildContext context, InspectionPresentation presentation) {
+    InspectionBinding.registerDetail(presentation.booking.id);
     Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -58,11 +40,9 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<InspectionQueueController>(
-      key: ObjectKey(_controller),
-      init: _controller,
-      global: false,
-      builder: (controller) => DefaultTabController(
+    return Obx(() {
+      final controller = _controller;
+      return DefaultTabController(
         length: InspectionQueueSection.values.length,
         child: Scaffold(
           appBar: AppBar(
@@ -104,8 +84,8 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
             ],
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _buildRefreshFailed(InspectionQueueController controller) {
