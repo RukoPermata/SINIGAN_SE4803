@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import '../../../config/theme/app_colors.dart';
 import '../data/models/room.dart';
 import '../controllers/room_catalog_controller.dart';
-import '../bindings/room_binding.dart';
 import 'widgets/room_card.dart';
 import 'room_detail_screen.dart';
 
@@ -14,38 +13,19 @@ import 'room_detail_screen.dart';
 ///
 /// Semua penyaringan ada di [RoomCatalogController]; layar ini hanya merender.
 class RoomCatalogScreen extends StatefulWidget {
-  const RoomCatalogScreen({super.key, this.viewModel});
-
-  /// Injected route-local model; defaults to the production binding.
-  final RoomCatalogController? viewModel;
+  const RoomCatalogScreen({super.key});
 
   @override
   State<RoomCatalogScreen> createState() => _RoomCatalogScreenState();
 }
 
 class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
-  late final RoomCatalogController _controller;
-  late final bool _ownsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller = widget.viewModel ?? RoomBinding.catalogController();
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) _controller.dispose();
-    super.dispose();
-  }
+  late final RoomCatalogController _controller =
+      Get.find<RoomCatalogController>();
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<RoomCatalogController>(
-      init: _controller,
-      builder: (controller) => _buildBody(controller),
-    );
+    return Obx(() => _buildBody(_controller));
   }
 
   Widget _buildBody(RoomCatalogController controller) {

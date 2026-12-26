@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../data/repositories/room_repository.dart';
 import '../../../data/repositories/schedule_repository.dart';
@@ -10,30 +11,57 @@ import '../controllers/room_catalog_controller.dart';
 import '../controllers/room_detail_view_model.dart';
 import '../controllers/room_management_view_model.dart';
 
-/// Registers the shared room repository in the GetX container so every screen
-/// resolves the same cache instance.
+/// Registers the room ViewModels in the GetX container.
+///
+/// The shared catalog controller is a singleton; the detail, calendar and
+/// management controllers are route-local and disposed when their route pops.
 class RoomBinding {
   const RoomBinding._();
 
   static RoomRepository register() => RoomRepository.instance;
 
-  static RoomCatalogController catalogController() =>
-      RoomCatalogController(register());
+  /// Registers the catalog controller once (the Explore tab keeps it alive).
+  static RoomCatalogController registerCatalog() {
+    if (Get.isRegistered<RoomCatalogController>()) {
+      return Get.find<RoomCatalogController>();
+    }
+    final controller = RoomCatalogController(register());
+    Get.put<RoomCatalogController>(controller, permanent: true);
+    return controller;
+  }
 
-  static RoomManagementViewModel managementViewModel() =>
-      RoomManagementViewModel(_ManagementRepository(register()));
+  /// Route-local management controller for the admin screen.
+  static RoomManagementViewModel registerManagement() {
+    if (Get.isRegistered<RoomManagementViewModel>()) {
+      return Get.find<RoomManagementViewModel>();
+    }
+    final controller = RoomManagementViewModel(
+      _ManagementRepository(register()),
+    );
+    Get.put<RoomManagementViewModel>(controller);
+    return controller;
+  }
 
-  /// Route-local detail model: resolves the room and today's classes by ID
-  /// from the confirmed repositories, never from a passed snapshot.
-  static RoomDetailViewModel detailViewModel({required String roomId}) =>
-      RoomDetailViewModel(
-        roomId: roomId,
-        repository: _DetailRepository(register(), ScheduleRepository.instance),
-      );
+  /// Route-local detail controller: resolves the room and today's classes by
+  /// ID from the confirmed repositories, never from a passed snapshot.
+  static RoomDetailViewModel registerDetail({required String roomId}) {
+    final controller = RoomDetailViewModel(
+      roomId: roomId,
+      repository: _DetailRepository(register(), ScheduleRepository.instance),
+    );
+    Get.put<RoomDetailViewModel>(controller);
+    return controller;
+  }
 
-  /// Route-local calendar model reading confirmed server occupancy.
-  static RoomCalendarController calendarController({required String roomId}) =>
-      RoomCalendarController(roomId: roomId, repository: _OccupancyAdapter());
+  /// Route-local calendar controller reading confirmed server occupancy.
+  static RoomCalendarController registerCalendar({required String roomId}) {
+    final controller = RoomCalendarController(
+      roomId: roomId,
+      repository: _OccupancyAdapter(),
+    );
+    Get.put<RoomCalendarController>(controller);
+    return controller;
+  }
 }
 
 /// Relays occupancy reads to [RoomRepository], which owns the cache.

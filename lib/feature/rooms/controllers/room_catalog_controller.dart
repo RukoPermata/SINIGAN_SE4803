@@ -54,15 +54,15 @@ class RoomCatalogController extends GetxController {
 
   final TextEditingController searchController = TextEditingController();
 
-  String _query = '';
-  int? _floor;
-  int _minCapacity = 0;
-  String _statusFilter = 'All';
+  final RxString _query = ''.obs;
+  final RxnInt _floor = RxnInt();
+  final RxInt _minCapacity = 0.obs;
+  final RxString _statusFilter = 'All'.obs;
 
-  String get query => _query;
-  int? get floor => _floor;
-  int get minCapacity => _minCapacity;
-  String get statusFilter => _statusFilter;
+  String get query => _query.value;
+  int? get floor => _floor.value;
+  int get minCapacity => _minCapacity.value;
+  String get statusFilter => _statusFilter.value;
 
   /// Floors that appear in the catalog, ascending.
   List<int> get floors {
@@ -76,13 +76,13 @@ class RoomCatalogController extends GetxController {
 
   /// Rooms matching every active filter; active rooms first, then by name.
   List<Room> get rooms {
-    final q = _query.toLowerCase();
+    final q = _query.value.toLowerCase();
     final filtered =
         _store.rooms.where((room) {
-          if (_floor != null && room.floor != _floor) return false;
-          if (_statusFilter == 'Active' && !room.isActive) return false;
-          if (_statusFilter == 'Inactive' && room.isActive) return false;
-          if (room.capacity < _minCapacity) return false;
+          if (_floor.value != null && room.floor != _floor.value) return false;
+          if (_statusFilter.value == 'Active' && !room.isActive) return false;
+          if (_statusFilter.value == 'Inactive' && room.isActive) return false;
+          if (room.capacity < _minCapacity.value) return false;
           if (q.isEmpty) return true;
           return room.name.toLowerCase().contains(q) ||
               room.building.toLowerCase().contains(q) ||
@@ -99,10 +99,10 @@ class RoomCatalogController extends GetxController {
   bool get isEmpty => rooms.isEmpty;
 
   bool get hasActiveFilters =>
-      _query.isNotEmpty ||
-      _floor != null ||
-      _minCapacity > 0 ||
-      _statusFilter != 'All';
+      _query.value.isNotEmpty ||
+      _floor.value != null ||
+      _minCapacity.value > 0 ||
+      _statusFilter.value != 'All';
 
   /// Current catalog state, distinguishing loading, empty, stale, failed,
   /// ready and no matches.
@@ -129,44 +129,38 @@ class RoomCatalogController extends GetxController {
 
   void setQuery(String value) {
     final next = value.trim();
-    if (next == _query) return;
-    _query = next;
-    update();
+    if (next == _query.value) return;
+    _query.value = next;
   }
 
   void clearQuery() {
     searchController.clear();
-    if (_query.isEmpty) return;
-    _query = '';
-    update();
+    if (_query.value.isEmpty) return;
+    _query.value = '';
   }
 
   void setFloor(int? value) {
-    if (_floor == value) return;
-    _floor = value;
-    update();
+    if (_floor.value == value) return;
+    _floor.value = value;
   }
 
   void setStatusFilter(String value) {
-    if (_statusFilter == value) return;
-    _statusFilter = value;
-    update();
+    if (_statusFilter.value == value) return;
+    _statusFilter.value = value;
   }
 
   void setMinCapacity(int value) {
-    if (_minCapacity == value) return;
-    _minCapacity = value;
-    update();
+    if (_minCapacity.value == value) return;
+    _minCapacity.value = value;
   }
 
   /// Clears the search box and every filter.
   void resetFilters() {
     searchController.clear();
-    _query = '';
-    _floor = null;
-    _minCapacity = 0;
-    _statusFilter = 'All';
-    update();
+    _query.value = '';
+    _floor.value = null;
+    _minCapacity.value = 0;
+    _statusFilter.value = 'All';
   }
 
   VoidCallback? _unsubscribe;

@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../bookings/views/booking_form_screen.dart';
-import '../bindings/room_binding.dart';
 import '../controllers/room_calendar_controller.dart';
 import '../data/models/room.dart';
 
@@ -14,20 +13,17 @@ import '../data/models/room.dart';
 /// ruangan dan hari WIB terpilih; hari yang belum terkonfirmasi, gagal, atau
 /// lampau tidak pernah menampilkan slot yang bisa dipesan.
 class RoomCalendarScreen extends StatefulWidget {
-  const RoomCalendarScreen({super.key, required this.room, this.viewModel});
+  const RoomCalendarScreen({super.key, required this.room});
 
   final Room room;
-
-  /// Injected route-local model; defaults to the production binding.
-  final RoomCalendarController? viewModel;
 
   @override
   State<RoomCalendarScreen> createState() => _RoomCalendarScreenState();
 }
 
 class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
-  late final RoomCalendarController _controller;
-  late final bool _ownsController;
+  late final RoomCalendarController _controller =
+      Get.find<RoomCalendarController>();
 
   static const List<String> _dayNames = [
     'Sen',
@@ -42,31 +38,16 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
   @override
   void initState() {
     super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller =
-        widget.viewModel ??
-        RoomBinding.calendarController(roomId: widget.room.id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.ensureLoaded();
     });
   }
 
   @override
-  void dispose() {
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return GetBuilder<RoomCalendarController>(
-      key: ObjectKey(_controller),
-      init: _controller,
-      global: false,
-      builder: (controller) => Scaffold(
+    return Obx(() {
+      final controller = _controller;
+      return Scaffold(
         appBar: AppBar(
           title: const Text('Check Free Hours'),
           actions: [
@@ -91,8 +72,8 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
             Expanded(child: _buildSlotGrid(controller)),
           ],
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _buildDayStrip(RoomCalendarController controller) {

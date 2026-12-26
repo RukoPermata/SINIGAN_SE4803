@@ -106,11 +106,10 @@ class AdminProfileScreen extends StatelessWidget {
                     title: 'Room Management',
                     subtitle: 'Manage the room master data & availability',
                     onTap: () {
-                      final viewModel = RoomBinding.managementViewModel();
+                      RoomBinding.registerManagement();
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) =>
-                              RoomManagementScreen(viewModel: viewModel),
+                          builder: (_) => const RoomManagementScreen(),
                         ),
                       );
                     },

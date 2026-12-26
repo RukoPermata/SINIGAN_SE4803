@@ -13,24 +13,22 @@ import 'widgets/room_management_card.dart';
 
 /// Layar utama pengelolaan master data ruangan kampus (FR-10).
 class RoomManagementScreen extends StatefulWidget {
-  const RoomManagementScreen({super.key, required this.viewModel});
-
-  /// A route-local model owned and disposed by this screen.
-  final RoomManagementViewModel viewModel;
+  const RoomManagementScreen({super.key});
 
   @override
   State<RoomManagementScreen> createState() => _RoomManagementScreenState();
 }
 
 class _RoomManagementScreenState extends State<RoomManagementScreen> {
-  RoomManagementViewModel get _viewModel => widget.viewModel;
+  late final RoomManagementViewModel _viewModel =
+      Get.find<RoomManagementViewModel>();
 
-  final Set<String> _pendingToggles = {};
-  final Set<String> _pendingDeletes = {};
+  Set<String> get _pendingToggles => _viewModel.pendingToggles;
+  Set<String> get _pendingDeletes => _viewModel.pendingDeletes;
 
   Future<void> _setRoomActive(Room room, bool active) async {
     if (_pendingToggles.contains(room.id)) return;
-    setState(() => _pendingToggles.add(room.id));
+    _pendingToggles.add(room.id);
     try {
       await _viewModel.setRoomActive(room.id, active);
       if (!mounted) return;
@@ -56,7 +54,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _pendingToggles.remove(room.id));
+      if (mounted) _pendingToggles.remove(room.id);
     }
   }
 
@@ -239,12 +237,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
         ),
         onPressed: () => _showRoomFormModal(),
       ),
-      body: GetBuilder<RoomManagementViewModel>(
-        key: ObjectKey(_viewModel),
-        init: _viewModel,
-        global: false,
-        dispose: (state) => state.controller!.onDelete(),
-        builder: (controller) {
+      body: Obx(() {
+        final controller = _viewModel;
           final totalRooms = controller.totalRooms;
           final activeRooms = controller.activeRooms;
           final inactiveRooms = controller.inactiveRooms;

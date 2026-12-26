@@ -6,7 +6,6 @@ import '../../../core/resource/widgets/status_badge.dart';
 import '../../schedules/data/models/regular_schedule.dart';
 import '../controllers/room_detail_view_model.dart';
 import '../data/models/room.dart';
-import '../bindings/room_binding.dart';
 import '../../bookings/views/booking_form_screen.dart';
 import 'room_calendar_screen.dart';
 
@@ -15,50 +14,18 @@ import 'room_calendar_screen.dart';
 /// The route passes only a [roomId]. The current room and today's active WIB
 /// weekday classes are resolved through [RoomDetailViewModel] from the
 /// confirmed repositories, so a stale snapshot can never enable booking.
-class RoomDetailScreen extends StatefulWidget {
-  const RoomDetailScreen({super.key, required this.roomId, this.viewModel});
+class RoomDetailScreen extends StatelessWidget {
+  const RoomDetailScreen({super.key, required this.roomId});
 
   final String roomId;
 
-  /// Injected route-local model; defaults to the production binding.
-  final RoomDetailViewModel? viewModel;
-
-  @override
-  State<RoomDetailScreen> createState() => _RoomDetailScreenState();
-}
-
-class _RoomDetailScreenState extends State<RoomDetailScreen> {
-  late final RoomDetailViewModel _viewModel;
-  late final bool _ownsViewModel;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsViewModel = widget.viewModel == null;
-    _viewModel =
-        widget.viewModel ?? RoomBinding.detailViewModel(roomId: widget.roomId);
-  }
-
-  @override
-  void dispose() {
-    if (_ownsViewModel) {
-      _viewModel.onClose();
-      _viewModel.dispose();
-    }
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<RoomDetailViewModel>(
-      key: ObjectKey(_viewModel),
-      init: _viewModel,
-      global: false,
-      builder: (viewModel) => _buildBody(viewModel),
-    );
+    final viewModel = Get.find<RoomDetailViewModel>();
+    return Obx(() => _buildBody(context, viewModel));
   }
 
-  Widget _buildBody(RoomDetailViewModel viewModel) {
+  Widget _buildBody(BuildContext context, RoomDetailViewModel viewModel) {
     final state = viewModel.state;
     final current = viewModel.room;
 

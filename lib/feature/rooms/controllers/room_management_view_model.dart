@@ -24,13 +24,19 @@ class RoomManagementViewModel extends GetxController {
 
   final TextEditingController searchController = TextEditingController();
 
-  String _searchQuery = '';
-  String _statusFilter = allOption;
-  String _buildingFilter = allOption;
+  final RxString _searchQuery = ''.obs;
+  final RxString _statusFilter = allOption.obs;
+  final RxString _buildingFilter = allOption.obs;
 
-  String get searchQuery => _searchQuery;
-  String get statusFilter => _statusFilter;
-  String get buildingFilter => _buildingFilter;
+  /// Rooms whose activity toggle is awaiting confirmation.
+  final RxSet<String> pendingToggles = <String>{}.obs;
+
+  /// Rooms whose delete is awaiting confirmation.
+  final RxSet<String> pendingDeletes = <String>{}.obs;
+
+  String get searchQuery => _searchQuery.value;
+  String get statusFilter => _statusFilter.value;
+  String get buildingFilter => _buildingFilter.value;
 
   List<Room> get rooms => _repository.rooms;
   int get totalRooms => rooms.length;
@@ -43,11 +49,12 @@ class RoomManagementViewModel extends GetxController {
 
   /// Rooms matching the current search text and filters.
   List<Room> get filteredRooms {
-    final query = _searchQuery.toLowerCase();
+    final query = _searchQuery.value.toLowerCase();
     return rooms.where((room) {
-      if (_statusFilter == 'Active' && !room.isActive) return false;
-      if (_statusFilter == 'Inactive' && room.isActive) return false;
-      if (_buildingFilter != allOption && room.building != _buildingFilter) {
+      if (_statusFilter.value == 'Active' && !room.isActive) return false;
+      if (_statusFilter.value == 'Inactive' && room.isActive) return false;
+      if (_buildingFilter.value != allOption &&
+          room.building != _buildingFilter.value) {
         return false;
       }
       if (query.isEmpty) return true;
@@ -59,43 +66,38 @@ class RoomManagementViewModel extends GetxController {
   }
 
   bool get hasActiveFilters =>
-      _searchQuery.isNotEmpty ||
-      _statusFilter != allOption ||
-      _buildingFilter != allOption;
+      _searchQuery.value.isNotEmpty ||
+      _statusFilter.value != allOption ||
+      _buildingFilter.value != allOption;
 
   void setSearchQuery(String value) {
     final next = value.trim();
-    if (next == _searchQuery) return;
-    _searchQuery = next;
-    update();
+    if (next == _searchQuery.value) return;
+    _searchQuery.value = next;
   }
 
   void clearSearchQuery() {
     searchController.clear();
-    if (_searchQuery.isEmpty) return;
-    _searchQuery = '';
-    update();
+    if (_searchQuery.value.isEmpty) return;
+    _searchQuery.value = '';
   }
 
   void setStatusFilter(String status) {
-    if (_statusFilter == status) return;
-    _statusFilter = status;
-    update();
+    if (_statusFilter.value == status) return;
+    _statusFilter.value = status;
   }
 
   void setBuildingFilter(String building) {
-    if (_buildingFilter == building) return;
-    _buildingFilter = building;
-    update();
+    if (_buildingFilter.value == building) return;
+    _buildingFilter.value = building;
   }
 
   /// Clears the search box and every filter.
   void resetFilters() {
     searchController.clear();
-    _searchQuery = '';
-    _statusFilter = allOption;
-    _buildingFilter = allOption;
-    update();
+    _searchQuery.value = '';
+    _statusFilter.value = allOption;
+    _buildingFilter.value = allOption;
   }
 
   Future<void> addRoom(Room room) => _repository.addRoom(room);
