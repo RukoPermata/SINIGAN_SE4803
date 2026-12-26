@@ -10,19 +10,20 @@ import '../../shared/views/widgets/profile_widgets.dart';
 import '../controllers/student_profile_view_model.dart';
 
 class StudentProfileScreen extends StatefulWidget {
-  const StudentProfileScreen({super.key, required this.viewModel});
-
-  final StudentProfileViewModel viewModel;
+  const StudentProfileScreen({super.key});
 
   @override
   State<StudentProfileScreen> createState() => _StudentProfileScreenState();
 }
 
 class _StudentProfileScreenState extends State<StudentProfileScreen> {
+  late final StudentProfileViewModel _viewModel =
+      Get.find<StudentProfileViewModel>();
+
   @override
   void initState() {
     super.initState();
-    widget.viewModel.load();
+    _viewModel.load();
   }
 
   Future<void> _logout() async {
@@ -52,13 +53,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<SessionRepository>(
-      init: SessionRepository.instance,
-      builder: (auth) => GetBuilder<StudentProfileViewModel>(
-        init: widget.viewModel,
-        global: false,
-        builder: (vm) {
-          final user = vm.profile ?? auth.currentUser;
+    return Obx(() {
+      final auth = SessionRepository.instance;
+      final vm = _viewModel;
+      final user = vm.profile ?? auth.currentUser;
           final name = user?.name ?? '';
           final email = user?.email ?? '';
           final nim = user?.identityNumber ?? '';
@@ -169,9 +167,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
               ),
             ),
           );
-        },
-      ),
-    );
+    });
   }
 
   Future<void> _savePreference(StudentProfileViewModel vm, bool value) async {

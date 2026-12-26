@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
-import '../bindings/booking_binding.dart';
 import '../controllers/booking_queue_controller.dart';
 import '../data/models/booking.dart';
 import 'booking_review_screen.dart';
@@ -18,34 +17,15 @@ import 'widgets/booking_request_card.dart';
 /// (status, room, day, inspection) survive a refresh, an empty queue is
 /// distinguished from a failed read, and both offer a retry.
 class BookingRequestsScreen extends StatefulWidget {
-  const BookingRequestsScreen({super.key, this.viewModel});
-
-  /// Injected route-local model; defaults to the production binding.
-  final BookingQueueController? viewModel;
+  const BookingRequestsScreen({super.key});
 
   @override
   State<BookingRequestsScreen> createState() => _BookingRequestsScreenState();
 }
 
 class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
-  late final BookingQueueController _controller;
-  late final bool _ownsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller = widget.viewModel ?? BookingBinding.queueController();
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
-    super.dispose();
-  }
+  late final BookingQueueController _controller =
+      Get.find<BookingQueueController>();
 
   /// BookingReviewScreen dibuka kalau kartu ditekan.
   Future<void> _openBookingDetail(Booking booking) async {
@@ -75,11 +55,9 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<BookingQueueController>(
-      key: ObjectKey(_controller),
-      init: _controller,
-      global: false,
-      builder: (controller) => Scaffold(
+    return Obx(() {
+      final controller = _controller;
+      return Scaffold(
         appBar: AppBar(
           title: const Text('Booking Requests'),
           automaticallyImplyLeading: false,
@@ -105,8 +83,8 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
             Expanded(child: _buildBody(controller)),
           ],
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _buildBody(BookingQueueController controller) {

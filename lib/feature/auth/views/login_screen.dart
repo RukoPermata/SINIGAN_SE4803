@@ -7,14 +7,10 @@ import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/resource/widgets/app_logo.dart';
 import '../../../data/repositories/session_repository.dart';
-import '../bindings/auth_binding.dart';
 import '../controllers/login_view_model.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.viewModel});
-
-  /// Injected from the route factory; defaults to the production controller.
-  final LoginViewModel? viewModel;
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -22,19 +18,12 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _identityController = TextEditingController();
-  final _passwordController = TextEditingController();
 
-  late final LoginViewModel _viewModel =
-      widget.viewModel ?? AuthBinding.loginController();
-  bool _obscurePassword = true;
+  late final LoginViewModel _viewModel = Get.find<LoginViewModel>();
 
   Future<void> _submitLogin() async {
     if (!_formKey.currentState!.validate() || _viewModel.isSubmitting) return;
-    final role = await _viewModel.submit(
-      _identityController.text,
-      _passwordController.text,
-    );
+    final role = await _viewModel.submitCurrent();
     if (!mounted) return;
     if (role == null) {
       Get.snackbar(
@@ -50,13 +39,6 @@ class _LoginScreenState extends State<LoginScreen> {
     Get.offNamed(
       role == 'admin' ? AppRoutes.adminDashboard : AppRoutes.studentHome,
     );
-  }
-
-  @override
-  void dispose() {
-    _identityController.dispose();
-    _passwordController.dispose();
-    super.dispose();
   }
 
   void _openRegister() {
@@ -81,15 +63,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     _buildBrand(),
                     const SizedBox(height: 40),
 
-                    GetBuilder<SessionRepository>(
-                      init: SessionRepository.instance,
-                      builder: (session) =>
-                          session.status == SessionStatus.unavailable
+                    Obx(
+                      () =>
+                          SessionRepository.instance.status ==
+                              SessionStatus.unavailable
                           ? Padding(
                               padding: const EdgeInsets.only(bottom: 20),
                               child: _SessionUnavailableCard(
-                                onRetry: session.retryRestore,
-                                onLogout: session.logout,
+                                onRetry:
+                                    SessionRepository.instance.retryRestore,
+                                onLogout: SessionRepository.instance.logout,
                               ),
                             )
                           : const SizedBox.shrink(),
@@ -112,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const _FieldLabel('Email atau NIM/NIP'),
                     const SizedBox(height: 8),
                     TextFormField(
-                      controller: _identityController,
+                      controller: _viewModel.identityController,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
@@ -130,41 +113,38 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 20),
                     const _FieldLabel('Kata Sandi'),
                     const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        hintText: 'Masukkan kata sandi',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip: _obscurePassword
-                              ? 'Tampilkan kata sandi'
-                              : 'Sembunyikan kata sandi',
-                          onPressed: () {
-                            setState(() {
-                              _obscurePassword = !_obscurePassword;
-                            });
-                          },
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                    Obx(
+                      () => TextFormField(
+                        controller: _viewModel.passwordController,
+                        obscureText: _viewModel.obscurePassword.value,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          hintText: 'Masukkan kata sandi',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _viewModel.obscurePassword.value
+                                ? 'Tampilkan kata sandi'
+                                : 'Sembunyikan kata sandi',
+                            onPressed: _viewModel.toggleObscurePassword,
+                            icon: Icon(
+                              _viewModel.obscurePassword.value
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Kata sandi wajib diisi';
+                          }
+                          return null;
+                        },
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Kata sandi wajib diisi';
-                        }
-                        return null;
-                      },
                     ),
 
                     const SizedBox(height: 24),
-                    ListenableBuilder(
-                      listenable: _viewModel,
-                      builder: (context, _) => ElevatedButton(
+                    Obx(
+                      () => ElevatedButton(
                         onPressed: _viewModel.isSubmitting
                             ? null
                             : _submitLogin,

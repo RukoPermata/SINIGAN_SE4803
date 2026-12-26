@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
-import '../../bookings/bindings/booking_binding.dart';
 import '../../bookings/data/models/booking.dart';
 import '../../bookings/views/booking_review_screen.dart';
 import '../../bookings/views/widgets/booking_request_card.dart';
@@ -16,34 +15,15 @@ import '../controllers/admin_dashboard_controller.dart';
 /// terbaru. Semua angka berasal dari [AdminDashboardController], yang
 /// menurunkan setiap hitungan dari rekaman booking yang sudah dikonfirmasi.
 class AdminDashboardTab extends StatefulWidget {
-  const AdminDashboardTab({super.key, this.viewModel});
-
-  /// Injected route-local model; defaults to the production binding.
-  final AdminDashboardController? viewModel;
+  const AdminDashboardTab({super.key});
 
   @override
   State<AdminDashboardTab> createState() => _AdminDashboardTabState();
 }
 
 class _AdminDashboardTabState extends State<AdminDashboardTab> {
-  late final AdminDashboardController _controller;
-  late final bool _ownsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.viewModel == null;
-    _controller = widget.viewModel ?? BookingBinding.dashboardController();
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) {
-      _controller.onClose();
-      _controller.dispose();
-    }
-    super.dispose();
-  }
+  late final AdminDashboardController _controller =
+      Get.find<AdminDashboardController>();
 
   /// Membuka detail booking ketika kartu pada dashboard ditekan.
   Future<void> _openBookingDetail(Booking booking) async {
@@ -74,12 +54,7 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
           ),
         ],
       ),
-      body: GetBuilder<AdminDashboardController>(
-        key: ObjectKey(_controller),
-        init: _controller,
-        global: false,
-        builder: (controller) => _buildDashboardContent(controller),
-      ),
+      body: Obx(() => _buildDashboardContent(_controller)),
     );
   }
 

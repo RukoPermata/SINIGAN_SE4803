@@ -58,11 +58,28 @@ class SessionRepository extends GetxController {
       ? Get.find<AuthApi>()
       : const ApiClientAuthApi();
 
-  UserProfile? currentUser;
-  String? accessToken;
-  String? refreshToken;
-  bool isLoading = false;
-  SessionStatus status = SessionStatus.unknown;
+  /// Reactive session fields. `update()` is still called on every change so
+  /// `addListener` consumers keep firing; `Obx` views read the `.obs` values.
+  final Rxn<UserProfile> _currentUser = Rxn<UserProfile>();
+  final RxnString _accessToken = RxnString();
+  final RxnString _refreshToken = RxnString();
+  final RxBool _isLoading = false.obs;
+  final Rx<SessionStatus> _status = SessionStatus.unknown.obs;
+
+  UserProfile? get currentUser => _currentUser.value;
+  set currentUser(UserProfile? value) => _currentUser.value = value;
+
+  String? get accessToken => _accessToken.value;
+  set accessToken(String? value) => _accessToken.value = value;
+
+  String? get refreshToken => _refreshToken.value;
+  set refreshToken(String? value) => _refreshToken.value = value;
+
+  bool get isLoading => _isLoading.value;
+  set isLoading(bool value) => _isLoading.value = value;
+
+  SessionStatus get status => _status.value;
+  set status(SessionStatus value) => _status.value = value;
 
   /// Fired once whenever a session becomes authenticated (restore, login or
   /// registration). Startup, login and registration sync all flow from this

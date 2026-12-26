@@ -5,6 +5,8 @@ import '../../../data/repositories/session_repository.dart';
 
 /// Student profile state: shows only confirmed server fields and saves the
 /// notification preference through the captured session.
+///
+/// State is reactive ([Rx]) so the view observes it with `Obx`.
 class StudentProfileViewModel extends GetxController {
   StudentProfileViewModel({
     required this.readProfile,
@@ -20,60 +22,56 @@ class StudentProfileViewModel extends GetxController {
 
   static int _currentSession() => SessionRepository.generation;
 
-  UserProfile? _profile;
-  bool _isSaving = false;
-  bool _isLoading = false;
-  String? _errorMessage;
+  final Rxn<UserProfile> _profile = Rxn<UserProfile>();
+  final RxBool _isSaving = false.obs;
+  final RxBool _isLoading = false.obs;
+  final RxnString _errorMessage = RxnString();
 
-  UserProfile? get profile => _profile ?? readProfile();
+  UserProfile? get profile => _profile.value ?? readProfile();
   MonthlyQuota? get quota => profile?.quota;
-  bool get isSaving => _isSaving;
-  bool get isLoading => _isLoading;
-  String? get errorMessage => _errorMessage;
+  bool get isSaving => _isSaving.value;
+  bool get isLoading => _isLoading.value;
+  String? get errorMessage => _errorMessage.value;
 
   Future<void> load() async {
     final session = _sessionGeneration();
-    _isLoading = true;
-    _errorMessage = null;
-    update();
+    _isLoading.value = true;
+    _errorMessage.value = null;
     try {
       final fetched = await fetchProfile();
       if (!_isCurrent(session)) return;
       if (fetched != null) {
-        _profile = SessionRepository.mergeConfirmed(profile, fetched);
+        _profile.value = SessionRepository.mergeConfirmed(profile, fetched);
       }
     } catch (error) {
       if (!_isCurrent(session)) return;
-      _errorMessage = error.toString();
+      _errorMessage.value = error.toString();
     } finally {
       if (_isCurrent(session)) {
-        _isLoading = false;
-        update();
+        _isLoading.value = false;
       }
     }
   }
 
   /// Returns true when the server confirmed the new preference value.
   Future<bool> setNotificationsEnabled(bool enabled) async {
-    if (_isSaving) return false;
+    if (_isSaving.value) return false;
     final session = _sessionGeneration();
     final before = profile;
-    _isSaving = true;
-    _errorMessage = null;
-    update();
+    _isSaving.value = true;
+    _errorMessage.value = null;
     try {
       final updated = await savePreferences(enabled);
       if (!_isCurrent(session)) return false;
-      _profile = SessionRepository.mergeConfirmed(before, updated);
-      return _profile?.notificationsEnabled == enabled;
+      _profile.value = SessionRepository.mergeConfirmed(before, updated);
+      return _profile.value?.notificationsEnabled == enabled;
     } catch (error) {
       if (!_isCurrent(session)) return false;
-      _errorMessage = error.toString();
+      _errorMessage.value = error.toString();
       return false;
     } finally {
       if (_isCurrent(session)) {
-        _isSaving = false;
-        update();
+        _isSaving.value = false;
       }
     }
   }

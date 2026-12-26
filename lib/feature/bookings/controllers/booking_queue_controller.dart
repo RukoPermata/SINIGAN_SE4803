@@ -61,27 +61,27 @@ class BookingQueueController extends GetxController {
   /// True when the signed-in account may see the queue.
   bool get canView => _readIsAdmin();
 
-  BookingStatus? _statusFilter;
-  String? _roomFilter;
-  String? _dateFilter;
-  String? _inspectionFilter;
+  final Rx<BookingStatus?> _statusFilter = Rx<BookingStatus?>(null);
+  final RxnString _roomFilter = RxnString();
+  final RxnString _dateFilter = RxnString();
+  final RxnString _inspectionFilter = RxnString();
 
-  BookingStatus? get statusFilter => _statusFilter;
+  BookingStatus? get statusFilter => _statusFilter.value;
 
   /// Selected room ID, or null for every room.
-  String? get roomFilter => _roomFilter;
+  String? get roomFilter => _roomFilter.value;
 
   /// Selected civil day `YYYY-MM-DD`, or null for every day.
-  String? get dateFilter => _dateFilter;
+  String? get dateFilter => _dateFilter.value;
 
   /// Selected inspection status, or null for every inspection state.
-  String? get inspectionFilter => _inspectionFilter;
+  String? get inspectionFilter => _inspectionFilter.value;
 
   bool get hasFilters =>
-      _statusFilter != null ||
-      _roomFilter != null ||
-      _dateFilter != null ||
-      _inspectionFilter != null;
+      _statusFilter.value != null ||
+      _roomFilter.value != null ||
+      _dateFilter.value != null ||
+      _inspectionFilter.value != null;
 
   /// The confirmed rows of the owner, pending first then newest first.
   ///
@@ -106,10 +106,10 @@ class BookingQueueController extends GetxController {
 
   /// Rows matching every active filter.
   List<Booking> get bookings {
-    final status = _statusFilter;
-    final room = _roomFilter;
-    final date = _dateFilter;
-    final inspection = _inspectionFilter;
+    final status = _statusFilter.value;
+    final room = _roomFilter.value;
+    final date = _dateFilter.value;
+    final inspection = _inspectionFilter.value;
     return allBookings.where((booking) {
       if (status != null && booking.status != status) return false;
       if (room != null && booking.roomId != room) return false;
@@ -139,7 +139,7 @@ class BookingQueueController extends GetxController {
   /// The room filter cleared once the room is absent from the confirmed rows,
   /// so a dropdown never binds a value missing from its items.
   String? get selectedRoom {
-    final room = _roomFilter;
+    final room = _roomFilter.value;
     if (room == null) return null;
     return roomOptions.any((option) => option.id == room) ? room : null;
   }
@@ -170,38 +170,33 @@ class BookingQueueController extends GetxController {
   }
 
   void setStatusFilter(BookingStatus? status) {
-    if (_statusFilter == status) return;
-    _statusFilter = status;
-    update();
+    if (_statusFilter.value == status) return;
+    _statusFilter.value = status;
   }
 
   void setRoomFilter(String? roomId) {
-    if (_roomFilter == roomId) return;
-    _roomFilter = roomId;
-    update();
+    if (_roomFilter.value == roomId) return;
+    _roomFilter.value = roomId;
   }
 
   void setDateFilter(DateTime? day) {
     final next = day == null ? null : CampusTime.formatCivil(day);
-    if (_dateFilter == next) return;
-    _dateFilter = next;
-    update();
+    if (_dateFilter.value == next) return;
+    _dateFilter.value = next;
   }
 
   void setInspectionFilter(String? status) {
-    if (_inspectionFilter == status) return;
-    _inspectionFilter = status;
-    update();
+    if (_inspectionFilter.value == status) return;
+    _inspectionFilter.value = status;
   }
 
   /// Drops every filter; the underlying collection is never touched.
   void clearFilters() {
     if (!hasFilters) return;
-    _statusFilter = null;
-    _roomFilter = null;
-    _dateFilter = null;
-    _inspectionFilter = null;
-    update();
+    _statusFilter.value = null;
+    _roomFilter.value = null;
+    _dateFilter.value = null;
+    _inspectionFilter.value = null;
   }
 
   static bool _sessionIsAdmin() => SessionRepository.instance.isAdmin;

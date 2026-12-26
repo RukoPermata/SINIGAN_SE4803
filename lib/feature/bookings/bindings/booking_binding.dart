@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../data/repositories/booking_repository.dart';
 import '../../../data/repositories/room_repository.dart';
@@ -25,13 +26,27 @@ class BookingBinding {
         recovery: registerBookings(),
       );
 
-  /// Route-local admin queue model reading the confirmed booking rows.
-  static BookingQueueController queueController() =>
-      BookingQueueController(repository: registerBookings());
+  /// Registers the admin queue controller for the shell's lifetime.
+  static BookingQueueController registerQueue() {
+    if (Get.isRegistered<BookingQueueController>()) {
+      return Get.find<BookingQueueController>();
+    }
+    final controller = BookingQueueController(repository: registerBookings());
+    Get.put<BookingQueueController>(controller, permanent: true);
+    return controller;
+  }
 
-  /// Route-local admin dashboard model deriving counts from the same owner.
-  static AdminDashboardController dashboardController() =>
-      AdminDashboardController(repository: registerBookings());
+  /// Registers the admin dashboard controller for the shell's lifetime.
+  static AdminDashboardController registerDashboard() {
+    if (Get.isRegistered<AdminDashboardController>()) {
+      return Get.find<AdminDashboardController>();
+    }
+    final controller = AdminDashboardController(
+      repository: registerBookings(),
+    );
+    Get.put<AdminDashboardController>(controller, permanent: true);
+    return controller;
+  }
 
   /// Route-local review model resolving one booking by ID from the owner.
   static BookingReviewController reviewController(String bookingId) =>

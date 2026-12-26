@@ -7,14 +7,10 @@ import 'package:get/get.dart';
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/resource/widgets/app_logo.dart';
-import '../bindings/auth_binding.dart';
 import '../controllers/register_view_model.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key, this.viewModel});
-
-  /// Injected from the route factory; defaults to the production controller.
-  final RegisterViewModel? viewModel;
+  const RegisterScreen({super.key});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -23,33 +19,12 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final _nameController = TextEditingController();
-  final _identityController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-
-  late final RegisterViewModel _viewModel =
-      widget.viewModel ?? AuthBinding.registerController();
-  bool _obscurePassword = true;
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _identityController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
+  late final RegisterViewModel _viewModel = Get.find<RegisterViewModel>();
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate() || _viewModel.isSubmitting) return;
 
-    final role = await _viewModel.submit(
-      name: _nameController.text,
-      identityNumber: _identityController.text,
-      email: _emailController.text,
-      password: _passwordController.text,
-    );
+    final role = await _viewModel.submitCurrent();
 
     if (!mounted) return;
     if (role == null) {
@@ -111,7 +86,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     _buildLabel('Nama Lengkap'),
                     const SizedBox(height: 8),
                     TextFormField(
-                      controller: _nameController,
+                      controller: _viewModel.nameController,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
@@ -131,7 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     const SizedBox(height: 8),
 
                     TextFormField(
-                      controller: _identityController,
+                      controller: _viewModel.identityController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       textInputAction: TextInputAction.next,
@@ -152,7 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     _buildLabel('Email Kampus'),
                     const SizedBox(height: 8),
                     TextFormField(
-                      controller: _emailController,
+                      controller: _viewModel.emailController,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
@@ -178,46 +153,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     const SizedBox(height: 16),
                     _buildLabel('Kata Sandi'),
                     const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        hintText: 'Minimal 8 karakter',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip: _obscurePassword
-                              ? 'Tampilkan kata sandi'
-                              : 'Sembunyikan kata sandi',
-                          onPressed: () {
-                            setState(() {
-                              _obscurePassword = !_obscurePassword;
-                            });
-                          },
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                    Obx(
+                      () => TextFormField(
+                        controller: _viewModel.passwordController,
+                        obscureText: _viewModel.obscurePassword.value,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          hintText: 'Minimal 8 karakter',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _viewModel.obscurePassword.value
+                                ? 'Tampilkan kata sandi'
+                                : 'Sembunyikan kata sandi',
+                            onPressed: _viewModel.toggleObscurePassword,
+                            icon: Icon(
+                              _viewModel.obscurePassword.value
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Kata sandi wajib diisi';
+                          }
+
+                          if (value.length < 8) {
+                            return 'Kata sandi minimal 8 karakter';
+                          }
+
+                          return null;
+                        },
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Kata sandi wajib diisi';
-                        }
-
-                        if (value.length < 8) {
-                          return 'Kata sandi minimal 8 karakter';
-                        }
-
-                        return null;
-                      },
                     ),
 
                     const SizedBox(height: 28),
-                    ListenableBuilder(
-                      listenable: _viewModel,
-                      builder: (context, _) => ElevatedButton(
+                    Obx(
+                      () => ElevatedButton(
                         onPressed: _viewModel.isSubmitting ? null : _register,
                         child: _viewModel.isSubmitting
                             ? const SizedBox(

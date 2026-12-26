@@ -1,3 +1,5 @@
+import 'package:get/get.dart';
+
 import '../../profile/data/models/user_profile.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../controllers/auth_session.dart';
@@ -26,14 +28,34 @@ class _RepositoryAuthSession implements AuthSession {
   );
 }
 
-/// Constructor-injected factories for the auth ViewModels. Screens accept the
-/// controller directly so tests can pass a fake [AuthSession].
-class AuthBinding {
-  const AuthBinding._();
+/// Registers the auth ViewModels in the GetX container.
+///
+/// The screens resolve their controller with `Get.find<T>()`; GetX disposes a
+/// route-scoped controller when its route is popped.
+class AuthBinding extends Bindings {
+  AuthBinding.login({this.session}) : _kind = _AuthKind.login;
 
-  static LoginViewModel loginController({AuthSession? session}) =>
-      LoginViewModel(session ?? _RepositoryAuthSession());
+  AuthBinding.register({this.session}) : _kind = _AuthKind.register;
 
-  static RegisterViewModel registerController({AuthSession? session}) =>
-      RegisterViewModel(session ?? _RepositoryAuthSession());
+  /// Route binding for the login screen.
+  static Bindings loginBinding() => AuthBinding.login();
+
+  /// Route binding for the register screen.
+  static Bindings registerBinding() => AuthBinding.register();
+
+  final _AuthKind _kind;
+  final AuthSession? session;
+
+  @override
+  void dependencies() {
+    final resolved = session ?? _RepositoryAuthSession();
+    switch (_kind) {
+      case _AuthKind.login:
+        Get.lazyPut<LoginViewModel>(() => LoginViewModel(resolved));
+      case _AuthKind.register:
+        Get.lazyPut<RegisterViewModel>(() => RegisterViewModel(resolved));
+    }
+  }
 }
+
+enum _AuthKind { login, register }

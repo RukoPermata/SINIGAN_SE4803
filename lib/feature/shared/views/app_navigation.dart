@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../config/theme/app_colors.dart';
-import '../../dashboard/controllers/admin_dashboard_controller.dart';
 import '../../dashboard/views/admin_dashboard_tab.dart';
 import '../../profile/views/admin_profile_screen.dart';
 import '../../bookings/bindings/booking_binding.dart';
-import '../../bookings/controllers/booking_queue_controller.dart';
 import '../../bookings/views/booking_requests_screen.dart';
 import '../../inspections/views/room_condition_screen.dart';
 import '../../schedules/views/schedule_management_screen.dart';
@@ -15,7 +13,6 @@ import '../../rooms/views/room_catalog_screen.dart';
 import '../../dashboard/views/student_home_tab.dart';
 import '../../profile/bindings/profile_binding.dart';
 import '../../profile/views/student_profile_screen.dart';
-import '../../profile/controllers/student_profile_view_model.dart';
 
 /// Peran pengguna untuk menentukan daftar tab navigasi yang ditampilkan.
 enum UserRole { student, admin }
@@ -77,7 +74,7 @@ class AppNavigation {
       icon: Icons.person_outline_rounded,
       activeIcon: Icons.person_rounded,
       roles: const {UserRole.student},
-      page: () => StudentProfileScreen(viewModel: ProfileBinding.controller()),
+      page: () => const StudentProfileScreen(),
     ),
 
     // ===== Admin / Pengelola =====
@@ -152,24 +149,9 @@ class AppShellScope extends InheritedWidget {
 /// Membangun `IndexedStack` halaman dan `BottomNav` dari daftar destinasi yang
 /// sama ([AppNavigation.forRole]) sehingga tidak ada duplikasi maupun pergeseran.
 class AppShell extends StatefulWidget {
-  const AppShell({
-    super.key,
-    required this.role,
-    this.studentProfileViewModel,
-    this.bookingQueueViewModel,
-    this.adminDashboardViewModel,
-  });
+  const AppShell({super.key, required this.role});
 
   final UserRole role;
-
-  /// Injected student profile VM; defaults to the production binding.
-  final StudentProfileViewModel? studentProfileViewModel;
-
-  /// Injected admin booking queue VM; defaults to the production binding.
-  final BookingQueueController? bookingQueueViewModel;
-
-  /// Injected admin dashboard VM; defaults to the production binding.
-  final AdminDashboardController? adminDashboardViewModel;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -193,22 +175,17 @@ class _AppShellState extends State<AppShell> {
     if (index != -1) _selectIndex(index);
   }
 
-  StudentProfileViewModel? _profileViewModel;
-  BookingQueueController? _bookingQueueViewModel;
-  AdminDashboardController? _dashboardViewModel;
-
   @override
   void initState() {
     super.initState();
+    // Every tab's controller is registered once for the shell's lifetime, so
+    // the views resolve them with `Get.find<T>()` and hidden tabs keep state.
     if (widget.role == UserRole.student) {
-      _profileViewModel =
-          widget.studentProfileViewModel ?? ProfileBinding.controller();
+      ProfileBinding.registerStudent();
     } else {
-      _bookingQueueViewModel =
-          widget.bookingQueueViewModel ?? BookingBinding.queueController();
-      _dashboardViewModel =
-          widget.adminDashboardViewModel ??
-          BookingBinding.dashboardController();
+      ProfileBinding.registerAdmin();
+      BookingBinding.registerQueue();
+      BookingBinding.registerDashboard();
     }
   }
 
@@ -240,18 +217,7 @@ class _AppShellState extends State<AppShell> {
           body: IndexedStack(
             index: _currentIndex,
             children: [
-              for (final destination in _destinations)
-                if (destination.label == 'Profile' &&
-                    widget.role == UserRole.student)
-                  StudentProfileScreen(viewModel: _profileViewModel!)
-                else if (destination.label == 'Requests' &&
-                    widget.role == UserRole.admin)
-                  BookingRequestsScreen(viewModel: _bookingQueueViewModel)
-                else if (destination.label == 'Dashboard' &&
-                    widget.role == UserRole.admin)
-                  AdminDashboardTab(viewModel: _dashboardViewModel)
-                else
-                  destination.page(),
+              for (final destination in _destinations) destination.page(),
             ],
           ),
           bottomNavigationBar: BottomNav(

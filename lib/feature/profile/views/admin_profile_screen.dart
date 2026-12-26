@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
-import '../../../data/repositories/session_repository.dart';
 import '../../shared/views/widgets/profile_widgets.dart';
 import '../../rooms/bindings/room_binding.dart';
 import '../controllers/admin_profile_view_model.dart';
@@ -12,17 +11,9 @@ import '../../rooms/views/room_management_screen.dart';
 /// Admin "Profile" tab: identity card, access to Room Management (moved out of
 /// the bottom nav), and logout.
 class AdminProfileScreen extends StatelessWidget {
-  const AdminProfileScreen({super.key, this.viewModel});
+  const AdminProfileScreen({super.key});
 
-  /// Injected profile VM; defaults to the production adapter.
-  final AdminProfileViewModel? viewModel;
-
-  AdminProfileViewModel _resolve() =>
-      viewModel ??
-      AdminProfileViewModel(
-        readProfile: () => SessionRepository.instance.currentUser,
-        logout: SessionRepository.instance.logout,
-      );
+  AdminProfileViewModel get _viewModel => Get.find<AdminProfileViewModel>();
 
   Future<void> _logout(BuildContext context) async {
     final shouldLogout = await showDialog<bool>(
@@ -44,28 +35,19 @@ class AdminProfileScreen extends StatelessWidget {
     );
 
     if (shouldLogout == true) {
-      final vm =
-          viewModel ??
-          AdminProfileViewModel(
-            readProfile: () => SessionRepository.instance.currentUser,
-            logout: SessionRepository.instance.logout,
-          );
-      await vm.logout();
+      await _viewModel.logout();
       Get.offAllNamed(AppRoutes.login);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final vm = _resolve();
-    return GetBuilder<AdminProfileViewModel>(
-      init: vm,
-      global: false,
-      builder: (profile) {
-        final name = profile.name;
-        final adminId = profile.adminId;
-        final unit = profile.unit;
-        final initials = profile.initials;
+    return Obx(() {
+      final profile = _viewModel;
+      final name = profile.name;
+      final adminId = profile.adminId;
+      final unit = profile.unit;
+      final initials = profile.initials;
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -152,7 +134,6 @@ class AdminProfileScreen extends StatelessWidget {
             ),
           ),
         );
-      },
-    );
+    });
   }
 }
