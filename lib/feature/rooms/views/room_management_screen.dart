@@ -6,22 +6,46 @@ import 'package:get/get.dart';
 import '../../../config/network/api_transport.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
+import '../bindings/room_binding.dart';
 import '../data/models/room.dart';
 import '../controllers/room_management_view_model.dart';
 import 'widgets/room_form_sheet.dart';
 import 'widgets/room_management_card.dart';
 
 /// Layar utama pengelolaan master data ruangan kampus (FR-10).
+///
+/// The screen owns one [RoomManagementViewModel] for this route instance and
+/// disposes it with the screen.
 class RoomManagementScreen extends StatefulWidget {
-  const RoomManagementScreen({super.key});
+  const RoomManagementScreen({super.key, this.viewModel});
+
+  /// Injected model; defaults to the production binding.
+  final RoomManagementViewModel? viewModel;
 
   @override
   State<RoomManagementScreen> createState() => _RoomManagementScreenState();
 }
 
 class _RoomManagementScreenState extends State<RoomManagementScreen> {
-  late final RoomManagementViewModel _viewModel =
-      Get.find<RoomManagementViewModel>();
+  late final RoomManagementViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel = widget.viewModel ?? RoomBinding.managementViewModel();
+    _viewModel.onStart();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.onClose();
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
 
   Set<String> get _pendingToggles => _viewModel.pendingToggles;
   Set<String> get _pendingDeletes => _viewModel.pendingDeletes;

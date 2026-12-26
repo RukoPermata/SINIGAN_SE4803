@@ -8,7 +8,11 @@ import '../../rooms/data/models/room.dart';
 import '../controllers/inspection_detail_controller.dart';
 import '../controllers/inspection_queue_controller.dart';
 
-/// Wires the inspection route ViewModels to the shared repositories.
+/// Wires the inspection ViewModels to the shared repositories.
+///
+/// The queue controller is registered once for the shell's lifetime; the
+/// detail model belongs to one screen instance and is owned (and disposed) by
+/// that screen instead of being registered in the type-keyed GetX container.
 class InspectionBinding {
   const InspectionBinding._();
 
@@ -24,16 +28,13 @@ class InspectionBinding {
     return controller;
   }
 
-  /// Route-local inspection detail resolving one booking by ID and sending
-  /// the decision with the evidence revision that was displayed.
-  static InspectionDetailController registerDetail(String bookingId) {
-    final controller = InspectionDetailController(
-      bookingId: bookingId,
-      repository: _InspectionRepositoryAdapter(),
-    );
-    Get.put<InspectionDetailController>(controller);
-    return controller;
-  }
+  /// Model for one inspection detail screen instance resolving one booking by
+  /// ID and sending the decision with the evidence revision that was displayed.
+  static InspectionDetailController detailViewModel(String bookingId) =>
+      InspectionDetailController(
+        bookingId: bookingId,
+        repository: _InspectionRepositoryAdapter(),
+      );
 }
 
 /// Adapts the booking and room owners to the narrow inspection contracts.

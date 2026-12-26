@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
-import '../bindings/inspection_binding.dart';
 import '../controllers/inspection_queue_controller.dart';
 import 'room_condition_detail_screen.dart';
 import 'widgets/condition_inspection_card.dart';
@@ -28,7 +27,6 @@ class _RoomConditionScreenState extends State<RoomConditionScreen> {
       Get.find<InspectionQueueController>();
 
   void _openDetail(BuildContext context, InspectionPresentation presentation) {
-    InspectionBinding.registerDetail(presentation.booking.id);
     Navigator.push<bool>(
       context,
       MaterialPageRoute(

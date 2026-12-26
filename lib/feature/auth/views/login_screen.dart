@@ -7,10 +7,16 @@ import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/resource/widgets/app_logo.dart';
 import '../../../data/repositories/session_repository.dart';
+import '../bindings/auth_binding.dart';
 import '../controllers/login_view_model.dart';
 
+/// Login screen. The route builds one [LoginViewModel] for this screen
+/// instance; a test may inject its own. The screen disposes the model it owns.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.viewModel});
+
+  /// Injected model; defaults to the production binding.
+  final LoginViewModel? viewModel;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -19,7 +25,25 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  late final LoginViewModel _viewModel = Get.find<LoginViewModel>();
+  late final LoginViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel = widget.viewModel ?? AuthBinding.loginViewModel();
+    _viewModel.onStart();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.onClose();
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
 
   Future<void> _submitLogin() async {
     if (!_formKey.currentState!.validate() || _viewModel.isSubmitting) return;

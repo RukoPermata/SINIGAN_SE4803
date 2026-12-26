@@ -7,10 +7,16 @@ import 'package:get/get.dart';
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/resource/widgets/app_logo.dart';
+import '../bindings/auth_binding.dart';
 import '../controllers/register_view_model.dart';
 
+/// Register screen. The route builds one [RegisterViewModel] for this screen
+/// instance; a test may inject its own. The screen disposes the model it owns.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.viewModel});
+
+  /// Injected model; defaults to the production binding.
+  final RegisterViewModel? viewModel;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -19,7 +25,25 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  late final RegisterViewModel _viewModel = Get.find<RegisterViewModel>();
+  late final RegisterViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel = widget.viewModel ?? AuthBinding.registerViewModel();
+    _viewModel.onStart();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.onClose();
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate() || _viewModel.isSubmitting) return;

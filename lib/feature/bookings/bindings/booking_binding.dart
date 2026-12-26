@@ -10,7 +10,12 @@ import '../controllers/booking_history_controller.dart';
 import '../controllers/booking_queue_controller.dart';
 import '../controllers/booking_review_controller.dart';
 
-/// Wires booking route ViewModels to the shared repositories.
+/// Wires booking ViewModels to the shared repositories.
+///
+/// The shell tabs' controllers are registered once for the shell's lifetime.
+/// The form and review models belong to one screen instance each, so they are
+/// built per route and owned (and disposed) by that screen instead of being
+/// registered in the type-keyed GetX container.
 class BookingBinding {
   const BookingBinding._();
 
@@ -52,36 +57,30 @@ class BookingBinding {
     return controller;
   }
 
-  /// Route-local review model resolving one booking by ID from the owner.
-  static BookingReviewController registerReview(String bookingId) {
-    final controller = BookingReviewController(
-      bookingId: bookingId,
-      repository: registerBookings(),
-    );
-    Get.put<BookingReviewController>(controller);
-    return controller;
-  }
+  /// Model for one review screen instance resolving one booking by ID from the
+  /// owner.
+  static BookingReviewController reviewViewModel(String bookingId) =>
+      BookingReviewController(
+        bookingId: bookingId,
+        repository: registerBookings(),
+      );
 
-  /// Route-local form model that validates the edited slot against the same
-  /// authenticated occupancy projection the calendar uses and submits through
-  /// the durable attempt owner.
-  static BookingFormViewModel registerForm({
+  /// Model for one form screen instance that validates the edited slot against
+  /// the same authenticated occupancy projection the calendar uses and submits
+  /// through the durable attempt owner.
+  static BookingFormViewModel formViewModel({
     required String roomId,
     required DateTime date,
     required String startTime,
     required String endTime,
-  }) {
-    final controller = BookingFormViewModel(
-      roomId: roomId,
-      repository: _OccupancyAdapter(),
-      submissions: registerBookings(),
-      date: date,
-      startTime: startTime,
-      endTime: endTime,
-    );
-    Get.put<BookingFormViewModel>(controller);
-    return controller;
-  }
+  }) => BookingFormViewModel(
+    roomId: roomId,
+    repository: _OccupancyAdapter(),
+    submissions: registerBookings(),
+    date: date,
+    startTime: startTime,
+    endTime: endTime,
+  );
 }
 
 /// Relays occupancy reads to [RoomRepository], which owns the cache.

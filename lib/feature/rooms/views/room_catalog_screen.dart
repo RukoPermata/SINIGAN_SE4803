@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../data/models/room.dart';
-import '../bindings/room_binding.dart';
 import '../controllers/room_catalog_controller.dart';
 import 'widgets/room_card.dart';
 import 'room_detail_screen.dart';
@@ -134,7 +133,6 @@ class _RoomCatalogScreenState extends State<RoomCatalogScreen> {
   }
 
   void _openDetail(Room room) {
-    RoomBinding.registerDetail(roomId: room.id);
     Get.to(() => RoomDetailScreen(roomId: room.id));
   }
 

@@ -1,5 +1,3 @@
-import 'package:get/get.dart';
-
 import '../../profile/data/models/user_profile.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../controllers/auth_session.dart';
@@ -28,34 +26,22 @@ class _RepositoryAuthSession implements AuthSession {
   );
 }
 
-/// Registers the auth ViewModels in the GetX container.
+/// Composes the auth ViewModels for one screen instance.
 ///
-/// The screens resolve their controller with `Get.find<T>()`; GetX disposes a
-/// route-scoped controller when its route is popped.
-class AuthBinding extends Bindings {
-  AuthBinding.login({this.session}) : _kind = _AuthKind.login;
+/// A route-local ViewModel is never registered in the global GetX container:
+/// GetX keys instances by type and deletes that key when *any* route that
+/// touched it is disposed, so a second route opened while the first is still
+/// animating out either shares the old model or loses its own one. Each screen
+/// therefore receives its own instance through the constructor and disposes it
+/// with its own [State].
+class AuthBinding {
+  const AuthBinding._();
 
-  AuthBinding.register({this.session}) : _kind = _AuthKind.register;
+  /// Model for one login screen instance.
+  static LoginViewModel loginViewModel({AuthSession? session}) =>
+      LoginViewModel(session ?? _RepositoryAuthSession());
 
-  /// Route binding for the login screen.
-  static Bindings loginBinding() => AuthBinding.login();
-
-  /// Route binding for the register screen.
-  static Bindings registerBinding() => AuthBinding.register();
-
-  final _AuthKind _kind;
-  final AuthSession? session;
-
-  @override
-  void dependencies() {
-    final resolved = session ?? _RepositoryAuthSession();
-    switch (_kind) {
-      case _AuthKind.login:
-        Get.lazyPut<LoginViewModel>(() => LoginViewModel(resolved));
-      case _AuthKind.register:
-        Get.lazyPut<RegisterViewModel>(() => RegisterViewModel(resolved));
-    }
-  }
+  /// Model for one register screen instance.
+  static RegisterViewModel registerViewModel({AuthSession? session}) =>
+      RegisterViewModel(session ?? _RepositoryAuthSession());
 }
-
-enum _AuthKind { login, register }

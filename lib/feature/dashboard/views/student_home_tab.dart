@@ -6,7 +6,6 @@ import '../../../config/theme/app_text_styles.dart';
 import '../../../core/resource/widgets/app_logo.dart';
 import '../../rooms/data/models/room.dart';
 import '../../shared/views/app_navigation.dart';
-import '../../rooms/bindings/room_binding.dart';
 import '../../rooms/views/room_detail_screen.dart';
 import '../controllers/student_home_controller.dart';
 
@@ -29,7 +28,6 @@ class _StudentHomeTabState extends State<StudentHomeTab> {
   void _openCatalog() => AppShellScope.of(context).selectTab('Explore');
 
   void _openDetail(BuildContext context, Room room) {
-    RoomBinding.registerDetail(roomId: room.id);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => RoomDetailScreen(roomId: room.id)),

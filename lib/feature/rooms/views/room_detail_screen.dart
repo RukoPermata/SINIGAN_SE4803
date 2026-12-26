@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
-import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
 import '../../schedules/data/models/regular_schedule.dart';
-import '../../bookings/bindings/booking_binding.dart';
 import '../bindings/room_binding.dart';
 import '../controllers/room_detail_view_model.dart';
 import '../data/models/room.dart';
@@ -16,15 +14,45 @@ import 'room_calendar_screen.dart';
 ///
 /// The route passes only a [roomId]. The current room and today's active WIB
 /// weekday classes are resolved through [RoomDetailViewModel] from the
-/// confirmed repositories, so a stale snapshot can never enable booking.
-class RoomDetailScreen extends StatelessWidget {
-  const RoomDetailScreen({super.key, required this.roomId});
+/// confirmed repositories, so a stale snapshot can never enable booking. Each
+/// route instance owns its own model and disposes it with the screen.
+class RoomDetailScreen extends StatefulWidget {
+  const RoomDetailScreen({super.key, required this.roomId, this.viewModel});
 
   final String roomId;
 
+  /// Injected model; defaults to the production binding.
+  final RoomDetailViewModel? viewModel;
+
+  @override
+  State<RoomDetailScreen> createState() => _RoomDetailScreenState();
+}
+
+class _RoomDetailScreenState extends State<RoomDetailScreen> {
+  late final RoomDetailViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel =
+        widget.viewModel ?? RoomBinding.detailViewModel(roomId: widget.roomId);
+    _viewModel.onStart();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.onClose();
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final viewModel = Get.find<RoomDetailViewModel>();
+    final viewModel = _viewModel;
     return Obx(() {
       viewModel.revision;
       return _buildBody(context, viewModel);
@@ -471,18 +499,10 @@ class RoomDetailScreen extends StatelessWidget {
   }
 
   void _openCalendar(Room room) {
-    RoomBinding.registerCalendar(roomId: room.id);
     Get.to(() => RoomCalendarScreen(room: room));
   }
 
   void _openBookingForm(Room room) {
-    final today = CampusTime.wibNow();
-    BookingBinding.registerForm(
-      roomId: room.id,
-      date: DateTime(today.year, today.month, today.day),
-      startTime: '09:00',
-      endTime: '10:00',
-    );
     Get.to(() => BookingFormScreen(room: room));
   }
 

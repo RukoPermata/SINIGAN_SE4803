@@ -5,12 +5,16 @@ import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../data/repositories/session_repository.dart';
 import '../../rooms/data/models/room.dart';
+import '../bindings/booking_binding.dart';
 import '../controllers/booking_form_view_model.dart';
 import 'booking_history_screen.dart';
 
 /// Formulir pengajuan peminjaman ruangan (FR-06).
 /// Memvalidasi tanggal, jam mulai/selesai, tujuan kegiatan, serta bentrok jadwal
 /// sebelum menyimpan permohonan ke store.
+///
+/// The screen owns one [BookingFormViewModel] for this route instance and
+/// disposes it with the screen.
 class BookingFormScreen extends StatefulWidget {
   const BookingFormScreen({
     super.key,
@@ -18,12 +22,16 @@ class BookingFormScreen extends StatefulWidget {
     this.initialDate,
     this.initialStart,
     this.initialEnd,
+    this.viewModel,
   });
 
   final Room room;
   final DateTime? initialDate;
   final String? initialStart;
   final String? initialEnd;
+
+  /// Injected model; defaults to the production binding.
+  final BookingFormViewModel? viewModel;
 
   @override
   State<BookingFormScreen> createState() => _BookingFormScreenState();
@@ -33,12 +41,22 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _purposeController = TextEditingController();
 
-  late final BookingFormViewModel _controller =
-      Get.find<BookingFormViewModel>();
+  late final BookingFormViewModel _controller;
+  late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.viewModel == null;
+    _controller =
+        widget.viewModel ??
+        BookingBinding.formViewModel(
+          roomId: widget.room.id,
+          date: widget.initialDate ?? BookingFormViewModel.firstSelectableDate,
+          startTime: widget.initialStart ?? '09:00',
+          endTime: widget.initialEnd ?? '10:00',
+        );
+    _controller.onStart();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.ensureLoaded();
       _controller.loadUnresolved();
@@ -48,15 +66,24 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   @override
   void dispose() {
     _purposeController.dispose();
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _pickDate() async {
+    final first = BookingFormViewModel.firstSelectableDate;
+    final last = BookingFormViewModel.lastSelectableDate(first);
+    var initial = DateUtils.dateOnly(_controller.date);
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _controller.date,
-      firstDate: _controller.firstSelectableDate,
-      lastDate: _controller.lastSelectableDate,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
     );
     if (picked != null) _controller.setDate(picked);
   }

@@ -124,15 +124,18 @@ class BookingFormViewModel extends GetxController with ReactiveRevision {
   ///
   /// The form cannot create a request inside the one-day submission cutoff, so
   /// the first selectable day is tomorrow in the campus zone.
-  DateTime get firstSelectableDate {
+  static DateTime get firstSelectableDate {
     final today = CampusTime.wibNow();
-    final start = DateTime(today.year, today.month, today.day);
-    return start.add(const Duration(days: CampusTime.submissionLeadDays));
+    return DateTime(
+      today.year,
+      today.month,
+      today.day + CampusTime.submissionLeadDays,
+    );
   }
 
   /// Latest activity day the picker offers, 60 days after the first.
-  DateTime get lastSelectableDate =>
-      firstSelectableDate.add(const Duration(days: 60));
+  static DateTime lastSelectableDate(DateTime first) =>
+      DateTime(first.year, first.month, first.day + 60);
 
   /// Confirmed projection for the selected day, or null while unknown.
   RoomAvailability? get availability =>

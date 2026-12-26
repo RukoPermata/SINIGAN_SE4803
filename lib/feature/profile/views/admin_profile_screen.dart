@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import '../../../config/routes/app_routes.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../shared/views/widgets/profile_widgets.dart';
-import '../../rooms/bindings/room_binding.dart';
 import '../controllers/admin_profile_view_model.dart';
 import '../../rooms/views/room_management_screen.dart';
 
@@ -106,7 +105,6 @@ class AdminProfileScreen extends StatelessWidget {
                   title: 'Room Management',
                   subtitle: 'Manage the room master data & availability',
                   onTap: () {
-                    RoomBinding.registerManagement();
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const RoomManagementScreen(),

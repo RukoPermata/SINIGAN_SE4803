@@ -9,6 +9,7 @@ import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
 import '../../../core/resource/widgets/status_badge.dart';
 import '../../../data/repositories/session_repository.dart';
+import '../bindings/booking_binding.dart';
 import '../controllers/booking_review_controller.dart';
 import '../data/models/booking.dart';
 
@@ -23,18 +24,43 @@ import '../data/models/booking.dart';
 /// keeps the screen open with its input, and the route closes only after a
 /// confirmed decision.
 class BookingReviewScreen extends StatefulWidget {
-  const BookingReviewScreen({super.key, required this.bookingId});
+  const BookingReviewScreen({
+    super.key,
+    required this.bookingId,
+    this.viewModel,
+  });
 
   /// ID of the booking under review.
   final String bookingId;
+
+  /// Injected model; defaults to the production binding.
+  final BookingReviewController? viewModel;
 
   @override
   State<BookingReviewScreen> createState() => _BookingReviewScreenState();
 }
 
 class _BookingReviewScreenState extends State<BookingReviewScreen> {
-  late final BookingReviewController _controller =
-      Get.find<BookingReviewController>();
+  late final BookingReviewController _controller;
+  late final bool _ownsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.viewModel == null;
+    _controller =
+        widget.viewModel ?? BookingBinding.reviewViewModel(widget.bookingId);
+    _controller.onStart();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

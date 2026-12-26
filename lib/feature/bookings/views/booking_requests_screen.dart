@@ -2,8 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../bindings/booking_binding.dart';
-
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/helper/date_time_utils.dart';
@@ -31,7 +29,6 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
 
   /// BookingReviewScreen dibuka kalau kartu ditekan.
   Future<void> _openBookingDetail(Booking booking) async {
-    BookingBinding.registerReview(booking.id);
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(

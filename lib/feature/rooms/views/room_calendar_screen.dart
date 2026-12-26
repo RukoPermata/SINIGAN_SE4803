@@ -3,8 +3,8 @@ import 'package:get/get.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../core/helper/date_time_utils.dart';
-import '../../bookings/bindings/booking_binding.dart';
 import '../../bookings/views/booking_form_screen.dart';
+import '../bindings/room_binding.dart';
 import '../controllers/room_calendar_controller.dart';
 import '../data/models/room.dart';
 
@@ -14,17 +14,20 @@ import '../data/models/room.dart';
 /// ruangan dan hari WIB terpilih; hari yang belum terkonfirmasi, gagal, atau
 /// lampau tidak pernah menampilkan slot yang bisa dipesan.
 class RoomCalendarScreen extends StatefulWidget {
-  const RoomCalendarScreen({super.key, required this.room});
+  const RoomCalendarScreen({super.key, required this.room, this.viewModel});
 
   final Room room;
+
+  /// Injected model; defaults to the production binding.
+  final RoomCalendarController? viewModel;
 
   @override
   State<RoomCalendarScreen> createState() => _RoomCalendarScreenState();
 }
 
 class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
-  late final RoomCalendarController _controller =
-      Get.find<RoomCalendarController>();
+  late final RoomCalendarController _controller;
+  late final bool _ownsController;
 
   static const List<String> _dayNames = [
     'Sen',
@@ -39,9 +42,23 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.viewModel == null;
+    _controller =
+        widget.viewModel ??
+        RoomBinding.calendarViewModel(roomId: widget.room.id);
+    _controller.onStart();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.ensureLoaded();
     });
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.onClose();
+      _controller.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -232,12 +249,6 @@ class _RoomCalendarScreenState extends State<RoomCalendarScreen> {
     String startLabel,
     String endLabel,
   ) {
-    BookingBinding.registerForm(
-      roomId: widget.room.id,
-      date: controller.selectedDay,
-      startTime: startLabel,
-      endTime: endLabel,
-    );
     Get.to(
       () => BookingFormScreen(
         room: widget.room,

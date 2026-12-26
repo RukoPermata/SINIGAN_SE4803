@@ -1,6 +1,5 @@
 import 'package:get/get.dart';
 
-import '../../feature/auth/bindings/auth_binding.dart';
 import '../../feature/auth/views/login_screen.dart';
 import '../../feature/auth/views/register_screen.dart';
 import '../../feature/dashboard/views/admin_dashboard_screen.dart';
@@ -9,23 +8,15 @@ import 'app_routes.dart';
 
 /// Route table for the app shell and auth flow.
 ///
-/// Each route registers its own ViewModel through a [Bindings] class, so the
-/// screen resolves it with `Get.find<T>()` and GetX disposes it when the route
-/// is popped.
+/// The shell routes register their tab ViewModels in the GetX container. The
+/// auth routes build one ViewModel per screen instance through
+/// [AuthBinding] and pass it to the screen, which owns and disposes it.
 class AppPages {
   const AppPages._();
 
   static final List<GetPage<dynamic>> pages = [
-    GetPage(
-      name: AppRoutes.login,
-      page: () => const LoginScreen(),
-      binding: AuthBinding.loginBinding(),
-    ),
-    GetPage(
-      name: AppRoutes.register,
-      page: () => const RegisterScreen(),
-      binding: AuthBinding.registerBinding(),
-    ),
+    GetPage(name: AppRoutes.login, page: () => const LoginScreen()),
+    GetPage(name: AppRoutes.register, page: () => const RegisterScreen()),
     GetPage(name: AppRoutes.studentHome, page: () => const StudentHomeScreen()),
     GetPage(
       name: AppRoutes.adminDashboard,
