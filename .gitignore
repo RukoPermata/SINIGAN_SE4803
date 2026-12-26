@@ -50,6 +50,11 @@ app.*.map.json
 # Private documents & internal notes
 private/
 
+# Task and specification notes (local only, never tracked on the remote)
+tasks/
+spec/
+TASK_EVIDENCE.md
+
 # Computer Vision service (dataset, virtualenvs, checkpoints, training outputs)
 cv_service/.venv/
 cv_service/venv/
